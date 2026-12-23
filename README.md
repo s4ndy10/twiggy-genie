@@ -107,3 +107,9 @@ Each ID belongs to one user, expires in five minutes and works once. Cart or pro
 For demos, the simulator calculates status from elapsed time since placement: `PLACED` at 0 seconds, `ACCEPTED` at 15, `PREPARING` at 30, `OUT_FOR_DELIVERY` at 60 and `DELIVERED` at 90. The quoted ETA is the original delivery estimate in minutes, separate from this accelerated timeline.
 
 `POST /api/orders/{order_id}/cancel` is allowed only during `PLACED` and `ACCEPTED`. Cancellation is permanent. Late or repeated cancellations return HTTP 409.
+
+## MCP connection
+
+Start the API with `uv run uvicorn main:app --reload`. In MCP Inspector, select **Streamable HTTP**, enter `http://127.0.0.1:8000/mcp` and set `Authorization: Bearer <token>` using a fresh token from `POST /api/eval/token` above. Send this header on every request. Missing, expired or revoked tokens return HTTP 401.
+
+The transport supports initialization and tool discovery. Commerce tools are pending. For deployment, set `PUBLIC_API_URL` to the public HTTPS backend origin so the SDK accepts its host and origin.

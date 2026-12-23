@@ -2,7 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from main import app
+from main import create_app
 from twiggy.db import get_engine, get_session
 
 
@@ -18,6 +18,8 @@ def connection():
 
 @pytest.fixture
 def client(connection):
+    app = create_app()
+
     def test_session():
         # Endpoint commits release a savepoint, leaving the test transaction intact.
         with Session(connection, join_transaction_mode="create_savepoint") as session:
