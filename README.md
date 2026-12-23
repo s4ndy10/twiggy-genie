@@ -91,3 +91,11 @@ Use a bearer token for every request. Each endpoint returns the updated cart wit
 | `DELETE /api/cart` | Empty the cart |
 
 Add and update requests accept an optional `max_total` to tighten the profile budget until the cart is emptied. Rejected edits leave the original cart intact. Clear the cart before switching restaurants. ETA uses the longest dish preparation time plus one trip.
+
+## Checkout
+
+1. `POST /api/orders/preview` with the user's bearer token. Show the returned cart, total, ETA and delivery location to the user.
+2. Wait for explicit approval. Send `POST /api/orders` with the same bearer token and `{"confirmation_id":"<id from preview>"}`.
+3. Above ₹2,000 the first approval returns `reconfirmation_required` with a new ID. No order exists yet. Show the amount again, wait for a second approval, then submit the new ID. Only `PLACED` with an `order_id` means success.
+
+Each ID belongs to one user, expires in five minutes and works once. Cart or profile edits invalidate the preview. Checkout rechecks catalogue prices, availability, diet, allergens and budget. On HTTP 409, read the error and resolve the conflict before previewing again.

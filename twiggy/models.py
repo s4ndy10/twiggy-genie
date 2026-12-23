@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -114,3 +114,42 @@ class CartItem(Base):
     dish_id: Mapped[str] = mapped_column(ForeignKey("dishes.id"), primary_key=True)
     quantity: Mapped[int]
     dish: Mapped[Dish] = relationship(lazy="joined")
+
+
+class OrderConfirmation(Base):
+    __tablename__ = "order_confirmations"
+
+    token_hash: Mapped[str] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    snapshot: Mapped[dict] = mapped_column(JSONB)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    second_stage: Mapped[bool]
+
+
+class Order(Base):
+    __tablename__ = "orders"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    confirmation_hash: Mapped[str] = mapped_column(
+        ForeignKey("order_confirmations.token_hash"), unique=True
+    )
+    restaurant_id: Mapped[str] = mapped_column(ForeignKey("restaurants.id"))
+    total: Mapped[int]
+    city: Mapped[str]
+    address: Mapped[str | None]
+    eta_minutes: Mapped[int]
+    placed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    status: Mapped[str]
+    items: Mapped[list[OrderItem]] = relationship()
+
+
+class OrderItem(Base):
+    __tablename__ = "order_items"
+
+    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id"), primary_key=True)
+    dish_id: Mapped[str] = mapped_column(ForeignKey("dishes.id"), primary_key=True)
+    name: Mapped[str]
+    price: Mapped[int]
+    quantity: Mapped[int]

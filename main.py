@@ -8,6 +8,7 @@ from twiggy.auth import router as auth_router
 from twiggy.cart import router as cart_router
 from twiggy.catalogue import router as catalogue_router
 from twiggy.db import get_engine
+from twiggy.orders import router as orders_router
 from twiggy.profiles import router as profile_router
 
 app = FastAPI(title="Twiggy Genie")
@@ -15,6 +16,7 @@ app.include_router(auth_router)
 app.include_router(profile_router)
 app.include_router(catalogue_router)
 app.include_router(cart_router)
+app.include_router(orders_router)
 
 
 @app.exception_handler(RequestValidationError)
