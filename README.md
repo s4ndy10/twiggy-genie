@@ -99,3 +99,11 @@ Add and update requests accept an optional `max_total` to tighten the profile bu
 3. Above ₹2,000 the first approval returns `reconfirmation_required` with a new ID. No order exists yet. Show the amount again, wait for a second approval, then submit the new ID. Only `PLACED` with an `order_id` means success.
 
 Each ID belongs to one user, expires in five minutes and works once. Cart or profile edits invalidate the preview. Checkout rechecks catalogue prices, availability, diet, allergens and budget. On HTTP 409, read the error and resolve the conflict before previewing again.
+
+## Tracking and cancellation
+
+`GET /api/orders` lists your orders newest first. `GET /api/orders/{order_id}` returns one order, including the original items, prices, ETA and current status. Other users' order IDs return HTTP 404.
+
+For demos, the simulator calculates status from elapsed time since placement: `PLACED` at 0 seconds, `ACCEPTED` at 15, `PREPARING` at 30, `OUT_FOR_DELIVERY` at 60 and `DELIVERED` at 90. The quoted ETA is the original delivery estimate in minutes, separate from this accelerated timeline.
+
+`POST /api/orders/{order_id}/cancel` is allowed only during `PLACED` and `ACCEPTED`. Cancellation is permanent. Late or repeated cancellations return HTTP 409.

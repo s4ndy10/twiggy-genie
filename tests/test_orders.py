@@ -5,6 +5,7 @@ from sqlalchemy import select, update
 
 from twiggy.auth import token_digest
 from twiggy.models import Dish, Order, OrderConfirmation, OrderItem, Restaurant
+from twiggy.orders import order_status
 
 
 def account(client):
@@ -35,6 +36,72 @@ def preview(client, headers, quantity=1):
 
 def place(client, headers, token):
     return client.post("/api/orders", headers=headers, json={"confirmation_id": token})
+
+
+def test_simulator_boundaries():
+    start = datetime(2026, 12, 23, tzinfo=UTC)
+    order = Order(placed_at=start, status="PLACED")
+    for seconds, expected in [
+        (0, "PLACED"),
+        (14.99, "PLACED"),
+        (15, "ACCEPTED"),
+        (29.99, "ACCEPTED"),
+        (30, "PREPARING"),
+        (60, "OUT_FOR_DELIVERY"),
+        (90, "DELIVERED"),
+    ]:
+        assert order_status(order, start + timedelta(seconds=seconds)) == expected
+
+
+def test_history_is_private_and_preserves_prices(client, connection):
+    owner, other = account(client), account(client)
+    first = place(client, owner, preview(client, owner)).json()["order_id"]
+    second = place(client, owner, preview(client, owner, 2)).json()["order_id"]
+    connection.execute(update(Dish).where(Dish.id == "D0001").values(price=999))
+    history = client.get("/api/orders", headers=owner).json()
+    assert [row["order_id"] for row in history] == [second, first]
+    assert history[0]["items"][0]["subtotal"] == history[0]["total"] == 686
+    assert client.get("/api/orders", headers=other).json() == []
+    path = f"/api/orders/{first}"
+    assert client.get(path).status_code == 401
+    assert client.get(path, headers=other).status_code == 404
+    assert client.post(path + "/cancel", headers=other).status_code == 404
+    assert client.get(path, headers=owner).json()["status"] == "PLACED"
+
+
+@pytest.mark.parametrize(
+    "age, status",
+    [
+        (0, "PLACED"),
+        (20, "ACCEPTED"),
+        (30, "PREPARING"),
+        (60, "OUT_FOR_DELIVERY"),
+        (90, "DELIVERED"),
+    ],
+)
+def test_cancellation_window(client, connection, age, status):
+    headers = account(client)
+    order_id = place(client, headers, preview(client, headers)).json()["order_id"]
+    path = f"/api/orders/{order_id}"
+    order = update(Order).where(Order.id == order_id)
+    now = datetime.now(UTC)
+    connection.execute(order.values(placed_at=now - timedelta(seconds=age)))
+    tracked = client.get(path, headers=headers).json()
+    assert tracked["status"] == status
+    assert tracked["can_cancel"] == (age < 30)
+    response = client.post(path + "/cancel", headers=headers)
+    if age >= 30:
+        assert response.status_code == 409
+        assert client.get(path, headers=headers).json()["status"] == status
+    else:
+        assert response.json()["status"] == "CANCELLED"
+        assert client.post(path + "/cancel", headers=headers).status_code == 409
+        connection.execute(order.values(placed_at=now - timedelta(days=1)))
+        assert client.get(path, headers=headers).json()["status"] == "CANCELLED"
+        assert (
+            client.get("/api/orders", headers=headers).json()[0]["status"]
+            == "CANCELLED"
+        )
 
 
 def test_checkout_ownership_and_replay(client, connection):
