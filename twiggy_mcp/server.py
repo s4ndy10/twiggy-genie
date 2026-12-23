@@ -9,6 +9,8 @@ from mcp.server.auth.settings import AuthSettings
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.routing import Route
 
+from twiggy_mcp.tools import register_tools
+
 
 class CommerceVerifier:
     def __init__(self, commerce: FastAPI):
@@ -34,11 +36,13 @@ class CommerceVerifier:
 
 def mount_mcp(app: FastAPI) -> None:
     origin = os.getenv("PUBLIC_API_URL", "http://127.0.0.1:8000").rstrip("/")
+    verifier = CommerceVerifier(app)
     server = MCPServer(
         "Twiggy",
         auth=AuthSettings(issuer_url=origin, resource_server_url=None),
-        token_verifier=CommerceVerifier(app),
+        token_verifier=verifier,
     )
+    register_tools(server, verifier.transport)
     security = TransportSecuritySettings(
         allowed_hosts=[
             "localhost:*",

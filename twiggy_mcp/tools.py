@@ -1,0 +1,91 @@
+from typing import Annotated, Literal
+
+import httpx2
+from mcp.server import MCPServer
+from mcp.server.auth.middleware.auth_context import get_access_token
+from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import ToolAnnotations
+from pydantic import BaseModel, Field
+
+from twiggy.catalogue import Menu
+from twiggy.profiles import Allergens, Diet
+
+READ_ONLY = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
+
+
+class SearchResults(BaseModel):
+    restaurants: list[Menu]
+    total_matches: int
+
+
+def register_tools(server: MCPServer, transport: httpx2.ASGITransport) -> None:
+    async def commerce(method: str, path: str, **kwargs):
+        access = get_access_token()
+        if access is None:
+            raise ToolError("Authentication required")
+        async with httpx2.AsyncClient(
+            transport=transport,
+            base_url="http://twiggy",
+            headers={"Authorization": f"Bearer {access.token}"},
+        ) as client:
+            response = await client.request(method, path, **kwargs)
+        if response.is_error:
+            detail = response.json().get("detail")
+            raise ToolError(detail if isinstance(detail, str) else "Invalid request")
+        return response.json()
+
+    @server.tool(annotations=READ_ONLY)
+    async def search_restaurants(
+        q: Annotated[str, Field(max_length=100)] = "",
+        cuisine: str | None = None,
+        diet: Diet | None = None,
+        allergens: Allergens | None = None,
+        min_rating: Annotated[float, Field(ge=0, le=5)] = 0,
+        max_price: Annotated[int, Field(gt=0)] | None = None,
+        max_eta: Annotated[int, Field(gt=0)] | None = None,
+        min_spice: Annotated[int, Field(ge=0, le=5)] = 0,
+        max_spice: Annotated[int, Field(ge=0, le=5)] = 5,
+        open_only: bool = True,
+        sort_by: Literal["rating", "price", "eta"] = "rating",
+        limit: Annotated[int, Field(ge=1, le=20)] = 5,
+    ) -> SearchResults:
+        """Find restaurants in the user's city, with up to three matching dishes each.
+
+        Use q for a dish or restaurant name. max_price is rupees per dish, max_eta
+        is minutes, min_rating is the restaurant rating. Allergens are exclusions.
+        Profile limits always apply. Use get_menu for the full eligible menu.
+        """
+        filters = {
+            "q": q,
+            "cuisine": cuisine,
+            "diet": diet,
+            "allergens": allergens,
+            "min_rating": min_rating,
+            "max_price": max_price,
+            "max_eta": max_eta,
+            "min_spice": min_spice,
+            "max_spice": max_spice,
+            "open_only": open_only,
+            "sort_by": sort_by,
+        }
+        rows = await commerce(
+            "GET",
+            "/api/restaurants",
+            params={k: v for k, v in filters.items() if v is not None},
+        )
+        matches = rows[:limit]
+        for row in matches:
+            row["dishes"] = row["dishes"][:3]
+        return SearchResults(restaurants=matches, total_matches=len(rows))
+
+    @server.tool(annotations=READ_ONLY)
+    async def get_menu(
+        restaurant_id: Annotated[str, Field(pattern=r"^R[0-9]{3}$")],
+    ) -> Menu:
+        """Get dishes matching the user's profile for a restaurant ID such as R001.
+
+        Includes prices in rupees, allergens, spice levels and ETA in minutes.
+        Check is_open before ordering.
+        """
+        row = await commerce("GET", f"/api/restaurants/{restaurant_id}/menu")
+        return Menu.model_validate(row)

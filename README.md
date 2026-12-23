@@ -112,4 +112,15 @@ For demos, the simulator calculates status from elapsed time since placement: `P
 
 Start the API with `uv run uvicorn main:app --reload`. In MCP Inspector, select **Streamable HTTP**, enter `http://127.0.0.1:8000/mcp` and set `Authorization: Bearer <token>` using a fresh token from `POST /api/eval/token` above. Send this header on every request. Missing, expired or revoked tokens return HTTP 401.
 
-The transport supports initialization and tool discovery. Commerce tools are pending. For deployment, set `PUBLIC_API_URL` to the public HTTPS backend origin so the SDK accepts its host and origin.
+For deployment, set `PUBLIC_API_URL` to the public HTTPS backend origin so the SDK accepts its host and origin.
+
+### Catalogue tools
+
+Try these arguments in Inspector with the Bengaluru evaluation profile above:
+
+| Tool | Arguments | Result |
+| --- | --- | --- |
+| `search_restaurants` | `{"q":"masala dosa","min_spice":4,"max_price":343,"max_eta":30}` | Matching restaurants and up to three eligible dishes each, plus `total_matches` |
+| `get_menu` | `{"restaurant_id":"R001"}` | Full profile-compatible menu, including prices and ETA |
+
+Search accepts the catalogue filters above and `limit` (default 5, maximum 20 restaurants). Pass extra allergen exclusions as a list, e.g. `{"allergens":["dairy","tree_nut"]}`. The menu uses the saved profile; additional search filters apply only to that search.
