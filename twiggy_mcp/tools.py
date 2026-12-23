@@ -7,10 +7,12 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field
 
+from twiggy.cart import CartView, Quantity
 from twiggy.catalogue import Menu
-from twiggy.profiles import Allergens, Diet
+from twiggy.profiles import Allergens, Budget, Diet
 
 READ_ONLY = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
+DishID = Annotated[str, Field(pattern=r"^D[0-9]{4}$")]
 
 
 class SearchResults(BaseModel):
@@ -89,3 +91,50 @@ def register_tools(server: MCPServer, transport: httpx2.ASGITransport) -> None:
         """
         row = await commerce("GET", f"/api/restaurants/{restaurant_id}/menu")
         return Menu.model_validate(row)
+
+    @server.tool(annotations=READ_ONLY)
+    async def view_cart() -> CartView:
+        """Read the current user's cart, quantities, total, budget, ETA and any issue."""
+        return CartView.model_validate(await commerce("GET", "/api/cart"))
+
+    @server.tool(annotations=ToolAnnotations(readOnlyHint=False, openWorldHint=False))
+    async def add_to_cart(
+        dish_id: DishID,
+        quantity: Quantity = 1,
+        operation: Literal["add", "set", "replace", "remove"] = "add",
+        replace_dish_id: DishID | None = None,
+        max_total: Budget | None = None,
+    ) -> CartView:
+        """Edit the authenticated user's cart and return the updated cart.
+
+        add increments quantity; set specifies the exact quantity. For replace,
+        dish_id is the new dish and replace_dish_id is the old line to remove.
+        remove deletes the whole line; supply only dish_id and operation.
+        Pass the user's spending limit in rupees as max_total on adds or edits.
+        Never retry an uncertain addition without checking view_cart first.
+        """
+        if (operation == "replace") != (replace_dish_id is not None):
+            raise ToolError(
+                "replace_dish_id is required for replace and invalid otherwise"
+            )
+        path = f"/api/cart/items/{dish_id}"
+        if operation == "remove":
+            if quantity != 1 or max_total is not None:
+                raise ToolError("Remove takes only dish_id and operation")
+            result = await commerce("DELETE", path)
+        elif operation == "set":
+            result = await commerce(
+                "PATCH", path, json={"quantity": quantity, "max_total": max_total}
+            )
+        else:
+            result = await commerce(
+                "POST",
+                "/api/cart/items",
+                json={
+                    "dish_id": dish_id,
+                    "quantity": quantity,
+                    "replace_dish_id": replace_dish_id,
+                    "max_total": max_total,
+                },
+            )
+        return CartView.model_validate(result)

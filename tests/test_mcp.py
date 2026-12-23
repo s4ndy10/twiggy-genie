@@ -52,11 +52,12 @@ def test_official_mcp_client(client):
     async def connect():
         async with mcp_session(client, headers) as session:
             tools = {tool.name: tool for tool in (await session.list_tools()).tools}
-            for name in ("search_restaurants", "get_menu"):
+            for name in ("search_restaurants", "get_menu", "view_cart", "add_to_cart"):
                 tool = tools[name]
                 assert tool.output_schema["type"] == "object"
                 assert "user_id" not in tool.input_schema["properties"]
-                assert tool.annotations.read_only_hint
+                assert tool.annotations.read_only_hint == (name != "add_to_cart")
+            assert tools["add_to_cart"].input_schema["required"] == ["dish_id"]
             assert tools["get_menu"].input_schema["required"] == ["restaurant_id"]
             result = await session.call_tool(
                 "search_restaurants",
@@ -108,3 +109,77 @@ def test_mcp_menu_profile_and_errors(client):
                     assert error.is_error
 
     client.portal.call(menus)
+
+
+def test_mcp_cart_edits_and_isolation(client):
+    owner = eval_headers(client, budget=1500)
+    other = eval_headers(client)
+
+    async def edit():
+        async with mcp_session(client, owner) as session:
+
+            async def change(**args):
+                result = await session.call_tool("add_to_cart", args)
+                assert not result.is_error, result.content
+                return result.structured_content
+
+            assert (await change(dish_id="D0001"))["total"] == 343
+            assert (await change(dish_id="D0001", quantity=2))["total"] == 1029
+            updated = await change(dish_id="D0001", operation="set", quantity=2)
+            assert updated["total"] == 686
+            swapped = await change(
+                dish_id="D0004",
+                operation="replace",
+                replace_dish_id="D0001",
+                quantity=2,
+            )
+            assert swapped["total"] == 572
+            assert [item["dish_id"] for item in swapped["items"]] == ["D0004"]
+        async with mcp_session(client, other) as session:
+            assert (await session.call_tool("view_cart")).structured_content[
+                "items"
+            ] == []
+        async with mcp_session(client, owner) as session:
+            assert (await session.call_tool("view_cart")).structured_content == swapped
+            removed = await session.call_tool(
+                "add_to_cart", {"dish_id": "D0004", "operation": "remove"}
+            )
+            assert removed.structured_content["items"] == []
+
+    client.portal.call(edit)
+
+
+def test_mcp_rejected_edits_leave_cart_unchanged(client):
+    headers = eval_headers(client, budget=1500, allergens=["tree nuts"])
+
+    async def attempt():
+        async with mcp_session(client, headers) as session:
+            original = await session.call_tool(
+                "add_to_cart", {"dish_id": "D0001", "max_total": 500}
+            )
+            assert original.structured_content["budget"] == 500
+            for args in (
+                {"dish_id": "D0001", "quantity": 1, "max_total": 1500},
+                {"dish_id": "D0001", "operation": "set", "quantity": 2},
+                {"dish_id": "D0001", "quantity": 0},
+                {
+                    "dish_id": "D0002",
+                    "operation": "replace",
+                    "replace_dish_id": "D0001",
+                },
+                {
+                    "dish_id": "D0004",
+                    "operation": "replace",
+                    "replace_dish_id": "D0001",
+                },
+                {"dish_id": "D0004", "operation": "replace"},
+                {"dish_id": "D0001", "replace_dish_id": "D0001"},
+                {"dish_id": "../cart", "operation": "remove"},
+            ):
+                rejected = await session.call_tool("add_to_cart", args)
+                assert rejected.is_error, args
+            assert (
+                await session.call_tool("view_cart")
+            ).structured_content == original.structured_content
+
+    client.portal.call(attempt)

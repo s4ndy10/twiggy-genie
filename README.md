@@ -124,3 +124,16 @@ Try these arguments in Inspector with the Bengaluru evaluation profile above:
 | `get_menu` | `{"restaurant_id":"R001"}` | Full profile-compatible menu, including prices and ETA |
 
 Search accepts the catalogue filters above and `limit` (default 5, maximum 20 restaurants). Pass extra allergen exclusions as a list, e.g. `{"allergens":["dairy","tree_nut"]}`. The menu uses the saved profile; additional search filters apply only to that search.
+
+### Cart tools
+
+`view_cart` takes `{}`. `add_to_cart` returns the same cart structure after each edit. Try this sequence with a Bengaluru vegetarian profile and a budget of at least ₹700:
+
+| Action | `add_to_cart` arguments |
+| --- | --- |
+| Add one | `{"dish_id":"D0001","max_total":700}` |
+| Make it two | `{"dish_id":"D0001","operation":"set","quantity":2}` |
+| Swap both for two of another dish | `{"dish_id":"D0004","operation":"replace","replace_dish_id":"D0001","quantity":2}` |
+| Remove the line | `{"dish_id":"D0004","operation":"remove"}` |
+
+The default operation is `add`, which increments the quantity. Check `view_cart` before retrying an addition if the connection drops. A rejected swap keeps the original line.
