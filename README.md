@@ -31,7 +31,7 @@ uv run python -m scripts.seed_data
 
 The seed command loads the supplied JSON files in place. It inserts or updates 120 restaurants and 3,000 dishes by their original IDs in one transaction. The 40 sample intents are validated but stay in JSON for evaluation.
 
-Run `uv run python -m pytest` to check the dataset.
+Run `uv run python -m pytest` after migrating your local database. API tests use PostgreSQL and roll back each test's changes.
 
 Run `uv run alembic upgrade head` again after pulling new migrations. It applies pending schema changes to the database selected by `DATABASE_URL`.
 
@@ -40,3 +40,12 @@ If the API is already running, restart it to load `.env`. Run `curl http://127.0
 PostgreSQL 17 listens only on `127.0.0.1:5432`. The example credentials are for local development only. `docker compose down` stops the database and keeps its data in a named volume.
 
 For production, set `DATABASE_URL` to the PostgreSQL connection string from Neon, including its SSL settings.
+
+## Authentication
+
+`POST /api/auth/signup` and `POST /api/auth/login` accept JSON with `email` and `password` (8–128 characters). Both return `{"token":"..."}`. Send it as `Authorization: Bearer <token>` or paste the token into **Authorize** in `/docs`.
+
+- `GET /api/auth/me` returns the signed-in user's ID and email.
+- `POST /api/auth/logout` revokes only the current token (HTTP 204).
+
+Sessions expire after 30 days. PostgreSQL stores Argon2id password hashes and SHA-256 digests of random session tokens.

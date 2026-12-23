@@ -1,10 +1,21 @@
 from fastapi import FastAPI, HTTPException
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from twiggy.auth import router as auth_router
 from twiggy.db import get_engine
 
 app = FastAPI(title="Twiggy Genie")
+app.include_router(auth_router)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request, exc: RequestValidationError):
+    # FastAPI's default validation response can echo passwords and tokens.
+    errors = [{"loc": err["loc"], "msg": err["msg"]} for err in exc.errors()]
+    return JSONResponse(status_code=422, content={"detail": errors})
 
 
 @app.get("/health")
