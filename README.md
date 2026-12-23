@@ -31,7 +31,7 @@ uv run python -m scripts.seed_data
 
 The seed command loads the supplied JSON files in place. It inserts or updates 120 restaurants and 3,000 dishes by their original IDs in one transaction. The 40 sample intents are validated but stay in JSON for evaluation.
 
-Run `uv run python -m pytest` after migrating your local database. API tests use PostgreSQL and roll back each test's changes.
+Run `uv run python -m pytest` after migrating and seeding your local database. API tests use PostgreSQL and roll back each test's changes.
 
 Run `uv run alembic upgrade head` again after pulling new migrations. It applies pending schema changes to the database selected by `DATABASE_URL`.
 
@@ -61,3 +61,18 @@ curl -X POST http://127.0.0.1:8000/api/eval/token \
 ```
 
 Both regular and evaluation users can read `GET /api/profile` and update individual fields with `PATCH /api/profile` using their bearer token. Set `city` and `diet` (`veg`, `jain`, `eggetarian`, `nonveg`) after signup. The default budget is ₹500. Supply `lat` and `lng` together if known. Changing the address clears stale coordinates, and changing cities clears the previous address unless a new one is supplied.
+
+## Catalogue
+
+Use the bearer token with both endpoints:
+
+```sh
+curl -H "Authorization: Bearer $TOKEN" \
+  'http://127.0.0.1:8000/api/restaurants?diet=veg&min_spice=4&max_price=300&max_eta=30'
+curl -H "Authorization: Bearer $TOKEN" \
+  http://127.0.0.1:8000/api/restaurants/R001/menu
+```
+
+Search returns open restaurants in the user's city with matching dishes. Other filters: `q` (restaurant or dish name), `cuisine`, `min_rating` (restaurant), `max_spice`, repeated `allergens`, `open_only=false` and `sort_by=rating|price|eta`. Price and ETA limits are inclusive per dish. Menus show closed restaurants with `is_open=false`. Both endpoints enforce the profile's diet, allergens and budget. Unverifiable allergens return HTTP 422.
+
+ETA is preparation time plus `ceil(distance_km × 60 / 25)` minutes, using Haversine distance from the restaurant to the profile coordinates. If coordinates are missing, the fixed city centres in `twiggy/catalogue.py` are used.
