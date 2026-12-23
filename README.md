@@ -76,3 +76,18 @@ curl -H "Authorization: Bearer $TOKEN" \
 Search returns open restaurants in the user's city with matching dishes. Other filters: `q` (restaurant or dish name), `cuisine`, `min_rating` (restaurant), `max_spice`, repeated `allergens`, `open_only=false` and `sort_by=rating|price|eta`. Price and ETA limits are inclusive per dish. Menus show closed restaurants with `is_open=false`. Both endpoints enforce the profile's diet, allergens and budget. Unverifiable allergens return HTTP 422.
 
 ETA is preparation time plus `ceil(distance_km × 60 / 25)` minutes, using Haversine distance from the restaurant to the profile coordinates. If coordinates are missing, the fixed city centres in `twiggy/catalogue.py` are used.
+
+## Cart
+
+Use a bearer token for every request. Each endpoint returns the updated cart with its version, total in rupees, effective budget, ETA and any issue caused by a profile change.
+
+| Request | Behaviour |
+| --- | --- |
+| `GET /api/cart` | Read your cart |
+| `POST /api/cart/items` | Add `{"dish_id":"D0001","quantity":1}`; repeated additions increase quantity |
+| `POST /api/cart/items` | Swap a whole line with `{"replace_dish_id":"D0001","dish_id":"D0004","quantity":2}` |
+| `PATCH /api/cart/items/D0004` | Set an absolute quantity with `{"quantity":1}` |
+| `DELETE /api/cart/items/D0004` | Remove a line |
+| `DELETE /api/cart` | Empty the cart |
+
+Add and update requests accept an optional `max_total` to tighten the profile budget until the cart is emptied. Rejected edits leave the original cart intact. Clear the cart before switching restaurants. ETA uses the longest dish preparation time plus one trip.

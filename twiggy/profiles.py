@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from twiggy.auth import CurrentUser, Database, Token, issue_token
-from twiggy.models import User
+from twiggy.models import Cart, User
 
 router = APIRouter(prefix="/api", tags=["Profiles"])
 
@@ -84,6 +84,7 @@ def get_profile(user: CurrentUser) -> User:
 
 @router.patch("/profile", response_model=ProfileUpdate)
 def update_profile(profile: ProfileUpdate, user: CurrentUser, db: Database) -> User:
+    db.refresh(user, with_for_update=True)
     changes = profile.model_dump(exclude_unset=True)
     if any(changes[key] is None for key in ("city", "diet") if key in changes):
         raise HTTPException(422, "City and diet cannot be cleared")
@@ -93,5 +94,8 @@ def update_profile(profile: ProfileUpdate, user: CurrentUser, db: Database) -> U
         changes.update(lat=None, lng=None)
     for key, value in changes.items():
         setattr(user, key, value)
+    cart = db.get(Cart, user.id)
+    if cart and changes:
+        cart.version += 1
     db.commit()
     return user

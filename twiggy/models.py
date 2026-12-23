@@ -89,3 +89,28 @@ class Dish(Base):
     rating: Mapped[float]
 
     restaurant: Mapped[Restaurant] = relationship(back_populates="dishes")
+
+
+class Cart(Base):
+    __tablename__ = "carts"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    version: Mapped[int] = mapped_column(default=0)
+    max_total: Mapped[int | None]
+    items: Mapped[list[CartItem]] = relationship(
+        cascade="all, delete-orphan", order_by="CartItem.dish_id", lazy="selectin"
+    )
+
+
+class CartItem(Base):
+    __tablename__ = "cart_items"
+    __table_args__ = (CheckConstraint("quantity > 0", name="positive_quantity"),)
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("carts.user_id", ondelete="CASCADE"), primary_key=True
+    )
+    dish_id: Mapped[str] = mapped_column(ForeignKey("dishes.id"), primary_key=True)
+    quantity: Mapped[int]
+    dish: Mapped[Dish] = relationship(lazy="joined")
