@@ -49,3 +49,15 @@ For production, set `DATABASE_URL` to the PostgreSQL connection string from Neon
 - `POST /api/auth/logout` revokes only the current token (HTTP 204).
 
 Sessions expire after 30 days. PostgreSQL stores Argon2id password hashes and SHA-256 digests of random session tokens.
+
+## Profiles and evaluation tokens
+
+Each call creates a fresh user and returns `{"token":"..."}`. Use this token directly as a bearer token; no signup is needed.
+
+```sh
+curl -X POST http://127.0.0.1:8000/api/eval/token \
+  -H 'Content-Type: application/json' \
+  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+```
+
+Both regular and evaluation users can read `GET /api/profile` and update individual fields with `PATCH /api/profile` using their bearer token. Set `city` and `diet` (`veg`, `jain`, `eggetarian`, `nonveg`) after signup. The default budget is ₹500. Supply `lat` and `lng` together if known. Changing the address clears stale coordinates, and changing cities clears the previous address unless a new one is supplied.

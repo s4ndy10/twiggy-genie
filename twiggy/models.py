@@ -23,6 +23,13 @@ class User(Base):
     # Evaluation users have no password login.
     email: Mapped[str | None] = mapped_column(unique=True)
     password_hash: Mapped[str | None]
+    city: Mapped[str | None]
+    address: Mapped[str | None]
+    lat: Mapped[float | None]
+    lng: Mapped[float | None]
+    diet: Mapped[str | None]
+    allergens: Mapped[list[str]] = mapped_column(ARRAY(String), server_default="{}")
+    budget: Mapped[int] = mapped_column(server_default="500")
 
 
 class AuthSession(Base):
