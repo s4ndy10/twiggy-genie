@@ -26,7 +26,12 @@ With Docker Compose installed, run these commands before starting the API:
 cp -n .env.example .env
 docker compose up -d --wait db
 uv run alembic upgrade head
+uv run python -m scripts.seed_data
 ```
+
+The seed command loads the supplied JSON files in place. It inserts or updates 120 restaurants and 3,000 dishes by their original IDs in one transaction. The 40 sample intents are validated but stay in JSON for evaluation.
+
+Run `uv run python -m pytest` to check the dataset.
 
 Run `uv run alembic upgrade head` again after pulling new migrations. It applies pending schema changes to the database selected by `DATABASE_URL`.
 
