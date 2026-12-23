@@ -25,7 +25,10 @@ With Docker Compose installed, run these commands before starting the API:
 ```sh
 cp -n .env.example .env
 docker compose up -d --wait db
+uv run alembic upgrade head
 ```
+
+Run `uv run alembic upgrade head` again after pulling new migrations. It applies pending schema changes to the database selected by `DATABASE_URL`.
 
 If the API is already running, restart it to load `.env`. Run `curl http://127.0.0.1:8000/health/db` to check that the API can execute a query. It returns HTTP 200 on success or 503 when PostgreSQL is unavailable.
 
