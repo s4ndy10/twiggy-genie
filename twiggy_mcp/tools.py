@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Annotated, Literal
 
 import httpx2
@@ -9,10 +10,25 @@ from pydantic import BaseModel, Field
 
 from twiggy.cart import CartView, Quantity
 from twiggy.catalogue import Menu
+from twiggy.orders import OrderView, Preview, Summary
 from twiggy.profiles import Allergens, Budget, Diet
 
 READ_ONLY = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
+DESTRUCTIVE = ToolAnnotations(
+    readOnlyHint=False, destructiveHint=True, openWorldHint=False
+)
 DishID = Annotated[str, Field(pattern=r"^D[0-9]{4}$")]
+OrderID = Annotated[int, Field(strict=True, gt=0, le=2_147_483_647)]
+
+
+class CheckoutResult(Summary):
+    """Flat MCP output for either a placed order or a second approval request."""
+
+    status: Literal["PLACED", "reconfirmation_required"]
+    order_id: int | None = None
+    placed_at: datetime | None = None
+    confirmation_id: str | None = None
+    expires_at: datetime | None = None
 
 
 class SearchResults(BaseModel):
@@ -138,3 +154,44 @@ def register_tools(server: MCPServer, transport: httpx2.ASGITransport) -> None:
                 },
             )
         return CartView.model_validate(result)
+
+    @server.tool(
+        annotations=ToolAnnotations(
+            readOnlyHint=False, destructiveHint=False, openWorldHint=False
+        )
+    )
+    async def preview_order() -> Preview:
+        """Validate the cart and return a five-minute confirmation ID without ordering.
+
+        Show items, total, delivery location and ETA. Wait for a new explicit yes
+        before calling place_order. Preview again after any cart or profile edit.
+        """
+        return Preview.model_validate(await commerce("POST", "/api/orders/preview"))
+
+    @server.tool(annotations=DESTRUCTIVE)
+    async def place_order(
+        confirmation_id: Annotated[str, Field(min_length=1, max_length=128)],
+    ) -> CheckoutResult:
+        """Submit a single-use confirmation ID only after explicit user approval.
+
+        Only PLACED means success. For reconfirmation_required, show the total
+        again and wait for another yes before submitting the new ID.
+        """
+        result = await commerce(
+            "POST", "/api/orders", json={"confirmation_id": confirmation_id}
+        )
+        return CheckoutResult.model_validate(result)
+
+    @server.tool(annotations=READ_ONLY)
+    async def track_order(order_id: OrderID) -> OrderView:
+        """Get the authenticated user's order details, current status and cancellation eligibility."""
+        return OrderView.model_validate(
+            await commerce("GET", f"/api/orders/{order_id}")
+        )
+
+    @server.tool(annotations=DESTRUCTIVE)
+    async def cancel_order(order_id: OrderID) -> OrderView:
+        """Cancel an order only on explicit user request, while PLACED or ACCEPTED."""
+        return OrderView.model_validate(
+            await commerce("POST", f"/api/orders/{order_id}/cancel")
+        )

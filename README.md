@@ -137,3 +137,14 @@ Search accepts the catalogue filters above and `limit` (default 5, maximum 20 re
 | Remove the line | `{"dish_id":"D0004","operation":"remove"}` |
 
 The default operation is `add`, which increments the quantity. Check `view_cart` before retrying an addition if the connection drops. A rejected swap keeps the original line.
+
+### Order tools
+
+| Tool | Arguments | Result |
+| --- | --- | --- |
+| `preview_order` | `{}` | Cart, delivery details, five-minute `confirmation_id` and expiry |
+| `place_order` | `{"confirmation_id":"<id from preview>"}` | `PLACED` with an `order_id`, or `reconfirmation_required` with a new ID |
+| `track_order` | `{"order_id":123}` | Current status, items, total and `can_cancel` |
+| `cancel_order` | `{"order_id":123}` | `CANCELLED` if still eligible |
+
+Use the actual returned IDs and the same bearer token throughout. The client must show the preview and wait for a new user approval before each `place_order` call. Above ₹2,000, the first approval consumes the original ID without placing an order. Ask again before using the replacement ID. Never automatically confirm or cancel.

@@ -1,8 +1,13 @@
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
 
 import httpx2
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
+from sqlalchemy import update
+
+from twiggy.auth import token_digest
+from twiggy.models import OrderConfirmation
 
 
 def eval_headers(client, **profile):
@@ -52,11 +57,20 @@ def test_official_mcp_client(client):
     async def connect():
         async with mcp_session(client, headers) as session:
             tools = {tool.name: tool for tool in (await session.list_tools()).tools}
-            for name in ("search_restaurants", "get_menu", "view_cart", "add_to_cart"):
-                tool = tools[name]
+            read_only = {"search_restaurants", "get_menu", "view_cart", "track_order"}
+            assert set(tools) == read_only | {
+                "add_to_cart",
+                "preview_order",
+                "place_order",
+                "cancel_order",
+            }
+            for name, tool in tools.items():
                 assert tool.output_schema["type"] == "object"
                 assert "user_id" not in tool.input_schema["properties"]
-                assert tool.annotations.read_only_hint == (name != "add_to_cart")
+                assert tool.annotations.read_only_hint == (name in read_only)
+            assert tools["place_order"].input_schema["required"] == ["confirmation_id"]
+            assert tools["place_order"].annotations.destructive_hint
+            assert tools["cancel_order"].annotations.destructive_hint
             assert tools["add_to_cart"].input_schema["required"] == ["dish_id"]
             assert tools["get_menu"].input_schema["required"] == ["restaurant_id"]
             result = await session.call_tool(
@@ -183,3 +197,91 @@ def test_mcp_rejected_edits_leave_cart_unchanged(client):
             ).structured_content == original.structured_content
 
     client.portal.call(attempt)
+
+
+async def call(session, name, **args):
+    result = await session.call_tool(name, args)
+    assert not result.is_error, result.content
+    return result.structured_content
+
+
+def test_mcp_expired_confirmation(client, connection):
+    headers = eval_headers(client)
+
+    async def checkout():
+        async with mcp_session(client, headers) as session:
+            await call(session, "add_to_cart", dish_id="D0001")
+            preview = await call(session, "preview_order")
+            token = preview["confirmation_id"]
+            connection.execute(
+                update(OrderConfirmation)
+                .where(OrderConfirmation.token_hash == token_digest(token))
+                .values(expires_at=datetime.now(UTC) - timedelta(seconds=1))
+            )
+            result = await session.call_tool("place_order", {"confirmation_id": token})
+            assert result.is_error and "expired" in result.content[0].text
+            assert (await call(session, "view_cart"))["total"] == 343
+
+    client.portal.call(checkout)
+
+
+def test_mcp_checkout_and_order_isolation(client):
+    owner, other = eval_headers(client), eval_headers(client)
+
+    async def checkout():
+        async with mcp_session(client, owner) as session:
+            assert (await session.call_tool("preview_order")).is_error
+            assert (await session.call_tool("place_order", {})).is_error
+            await call(session, "add_to_cart", dish_id="D0001")
+            preview = await call(session, "preview_order")
+            assert preview["status"] == "confirmation_required"
+            approval = {"confirmation_id": preview["confirmation_id"]}
+        async with mcp_session(client, other) as session:
+            await call(session, "add_to_cart", dish_id="D0001")
+            assert (await session.call_tool("place_order", approval)).is_error
+        async with mcp_session(client, owner) as session:
+            order = await call(session, "place_order", **approval)
+            assert order["status"] == "PLACED"
+            assert (await session.call_tool("place_order", approval)).is_error
+            assert (await call(session, "view_cart"))["items"] == []
+            ref = {"order_id": order["order_id"]}
+            assert (await call(session, "track_order", **ref))["total"] == 343
+        async with mcp_session(client, other) as session:
+            for name in ("track_order", "cancel_order"):
+                assert (await session.call_tool(name, ref)).is_error
+        async with mcp_session(client, owner) as session:
+            assert (await call(session, "cancel_order", **ref))["status"] == "CANCELLED"
+            assert not (await call(session, "track_order", **ref))["can_cancel"]
+            assert (await session.call_tool("cancel_order", ref)).is_error
+
+    client.portal.call(checkout)
+
+
+def test_mcp_reconfirmation_and_stale_preview(client):
+    headers = eval_headers(client, budget=3000)
+
+    async def checkout():
+        async with mcp_session(client, headers) as session:
+            await call(session, "add_to_cart", dish_id="D0001", quantity=5)
+            stale = await call(session, "preview_order")
+            await call(session, "add_to_cart", dish_id="D0001")
+            assert (
+                await session.call_tool(
+                    "place_order", {"confirmation_id": stale["confirmation_id"]}
+                )
+            ).is_error
+            preview = await call(session, "preview_order")
+            first = {"confirmation_id": preview["confirmation_id"]}
+            again = await call(session, "place_order", **first)
+            assert again["status"] == "reconfirmation_required" and not again.get(
+                "order_id"
+            )
+            assert again["confirmation_id"] != first["confirmation_id"]
+            assert (await session.call_tool("place_order", first)).is_error
+            assert (await call(session, "view_cart"))["total"] == 2058
+            placed = await call(
+                session, "place_order", confirmation_id=again["confirmation_id"]
+            )
+            assert placed["status"] == "PLACED" and placed["order_id"]
+
+    client.portal.call(checkout)
