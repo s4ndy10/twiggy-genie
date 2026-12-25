@@ -8,6 +8,7 @@ from twiggy.auth import router as auth_router
 from twiggy.cart import router as cart_router
 from twiggy.catalogue import router as catalogue_router
 from twiggy.db import get_engine
+from twiggy.genie import mount_genie
 from twiggy.orders import router as orders_router
 from twiggy.profiles import router as profile_router
 from twiggy_mcp.server import mount_mcp
@@ -43,6 +44,7 @@ def create_app() -> FastAPI:
     app.include_router(cart_router)
     app.include_router(orders_router)
     mount_mcp(app)
+    mount_genie(app)
     return app
 
 

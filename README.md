@@ -62,6 +62,31 @@ curl -X POST http://127.0.0.1:8000/api/eval/token \
 
 Both regular and evaluation users can read `GET /api/profile` and update individual fields with `PATCH /api/profile` using their bearer token. Set `city` and `diet` (`veg`, `jain`, `eggetarian`, `nonveg`) after signup. The default budget is ₹500. Supply `lat` and `lng` together if known. Changing the address clears stale coordinates, and changing cities clears the previous address unless a new one is supplied.
 
+## Genie chat API
+
+Send one message at a time with the same bearer token. The response contains
+`message`, the MCP `tool` called (if any), and its structured `result`.
+
+```sh
+curl -X POST http://127.0.0.1:8000/api/genie/chat \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"message":"search masala dosa"}'
+```
+
+With the Bengaluru evaluation profile above, try `menu R001`, `add D0001`,
+`cart`, then `preview`. Only a separate `yes` immediately after a preview
+submits it. Above ₹2,000, review the second prompt and reply `yes` again.
+Any other message drops the pending approval. Use `track 123` or `cancel 123`
+with your actual order number. These commands work without a model key.
+
+For natural-language follow-ups, set `GEMINI_API_KEY` in `.env` and restart
+the API. `GEMINI_MODEL` defaults to `gemini-2.5-flash`. Gemini receives the
+message, up to six recent exchanges and the allowed MCP schemas. It can
+suggest one tool per turn. Python handles placement and cancellation directly.
+Conversation history and pending approvals live in memory per bearer session
+(256 recent sessions); use one server worker. Restarting clears chat context;
+the cart and orders stay in PostgreSQL.
+
 ## Catalogue
 
 Use the bearer token with both endpoints:
