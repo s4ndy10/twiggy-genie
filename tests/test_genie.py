@@ -91,3 +91,44 @@ def test_model_follow_up_and_forbidden_tool(client, monkeypatch):
     names = {tool["name"] for tool in requests[0]["tools"][0]["functionDeclarations"]}
     assert not names.intersection({"place_order", "cancel_order"})
     assert send(client, headers, "cart")["result"]["total"] == 343
+
+
+def test_exact_quantity_and_ambiguous_references(client):
+    headers = login(client, 2000)
+    send(client, headers, "menu R001")
+    assert not send(client, headers, "Add it")["tool"]
+    send(client, headers, "add D0001")
+    assert send(client, headers, "Make that two instead")["result"]["total"] == 686
+    send(client, headers, "add D0018")
+    assert "Which dish" in send(client, headers, "Make it 3")["message"]
+    assert send(client, headers, "cart")["result"]["total"] == 1029
+
+
+def test_groq_fallback_and_unknown_dish(client, monkeypatch):
+    headers = login(client)
+    monkeypatch.setenv("GEMINI_API_KEY", "test-gemini")
+    monkeypatch.setenv("GROQ_API_KEY", "test-groq")
+    providers = []
+
+    async def model(self, url, *, headers, json):
+        request = httpx2.Request("POST", url)
+        providers.append(request.url.host)
+        if "x-goog-api-key" in headers:
+            return httpx2.Response(429, request=request)
+        assert headers == {"Authorization": "Bearer test-groq"}
+        assert json["messages"][-1]["role"] == "user"
+        assert not {"place_order", "cancel_order"} & {
+            t["function"]["name"] for t in json["tools"]
+        }
+        fn = {"name": "add_to_cart", "arguments": '{"dish_id":"D0001"}'}
+        return httpx2.Response(
+            200,
+            request=request,
+            json={"choices": [{"message": {"tool_calls": [{"function": fn}]}}]},
+        )
+
+    monkeypatch.setattr(httpx2.AsyncClient, "post", model)
+    assert not send(client, headers, "Add something tasty")["tool"]
+    assert providers == ["generativelanguage.googleapis.com", "api.groq.com"]
+    assert send(client, headers, "cart")["result"]["total"] == 0
+    assert send(client, headers, "Please add D0001")["result"]["total"] == 343

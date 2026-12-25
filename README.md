@@ -79,10 +79,15 @@ submits it. Above ₹2,000, review the second prompt and reply `yes` again.
 Any other message drops the pending approval. Use `track 123` or `cancel 123`
 with your actual order number. These commands work without a model key.
 
-For natural-language follow-ups, set `GEMINI_API_KEY` in `.env` and restart
-the API. `GEMINI_MODEL` defaults to `gemini-2.5-flash`. Gemini receives the
+For natural-language follow-ups, set `GEMINI_API_KEY` or `GROQ_API_KEY` in `.env`
+and restart the API. Gemini (`GEMINI_MODEL=gemini-3.5-flash-lite`) is tried
+first. If its key is absent or the provider request fails, Genie uses Groq
+(`GROQ_MODEL=openai/gpt-oss-20b`) when configured. Each provider called receives the
 message, up to six recent exchanges and the allowed MCP schemas. It can
-suggest one tool per turn. Python handles placement and cancellation directly.
+suggest one tool per turn. Provider fallback happens before any cart edit.
+Python handles placement and cancellation directly. After viewing or editing a
+single-item cart, “make that two” sets the quantity to two. For multiple items,
+use `set D0001 2` with the desired dish ID.
 Conversation history and pending approvals live in memory per bearer session
 (256 recent sessions); use one server worker. Restarting clears chat context;
 the cart and orders stay in PostgreSQL.
