@@ -1,5 +1,6 @@
 """One chat turn selects at most one MCP action. Checkout never goes to the model."""
 
+import asyncio
 import json
 import logging
 import os
@@ -9,7 +10,8 @@ from dataclasses import dataclass, field
 from typing import Annotated
 
 import httpx2
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
@@ -269,7 +271,7 @@ def describe(name, data):
     return f"Order #{data['order_id']}: {data['status']}."
 
 
-async def turn(session, chat, message):
+async def turn(session, chat, message, emit):
     pending, chat.pending = chat.pending, None
     if message.lower() == "yes":
         if not pending:
@@ -299,7 +301,9 @@ async def turn(session, chat, message):
     if isinstance(action, Reply):
         return action
     name, args = action
+    emit("tool", {"name": name})
     result = await session.call_tool(name, args)
+    emit("tool_end", {"name": name, "ok": not result.is_error})
     if result.is_error:
         return Reply(tool=name, message=result.content[0].text)
     data = result.structured_content
@@ -327,6 +331,7 @@ def mount_genie(app: FastAPI):
     async def chat_endpoint(
         body: Message,
         auth: Annotated[HTTPAuthorizationCredentials, Depends(bearer)],
+        request: Request,
     ) -> Reply:
         token = auth.credentials
         if not await verifier.verify_token(token):
@@ -342,6 +347,46 @@ def mount_genie(app: FastAPI):
         if chat.busy:
             raise HTTPException(409, "Wait for the previous reply")
         chat.busy = True
+        if "text/event-stream" in request.headers.get("accept", ""):
+            return StreamingResponse(
+                stream(chat, token, body.message),
+                media_type="text/event-stream",
+                headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+            )
+        return await run(chat, token, body.message, lambda *_: None)
+
+    async def stream(chat, token, message):
+        events = asyncio.Queue()
+
+        def emit(event, data):
+            events.put_nowait(f"event: {event}\ndata: {json.dumps(data)}\n\n")
+
+        async def produce():
+            try:
+                reply = await run(chat, token, message, emit)
+                for line in reply.message.splitlines(keepends=True):
+                    emit("text", line)
+                emit("done", reply.model_dump())
+            except Exception:
+                logger.exception("Genie stream failed")
+                emit(
+                    "error",
+                    "Connection interrupted. Check your cart or orders before retrying.",
+                )
+            finally:
+                events.put_nowait(None)
+
+        # Keep the MCP session and its cancellation scopes in one task.
+        async with asyncio.TaskGroup() as group:
+            task = group.create_task(produce())
+            try:
+                yield ": connected\n\n"
+                while (event := await events.get()) is not None:
+                    yield event
+            finally:
+                task.cancel()
+
+    async def run(chat, token, message, emit):
         try:
             async with (
                 httpx2.AsyncClient(
@@ -354,7 +399,7 @@ def mount_genie(app: FastAPI):
                 ClientSession(*streams, read_timeout_seconds=10) as session,
             ):
                 await session.initialize()
-                reply = await turn(session, chat, body.message)
+                reply = await turn(session, chat, message, emit)
             # Keep IDs for follow-ups, but never send addresses or approval tokens.
             summary = (
                 reply.message.split("\nDeliver to ")[0]
@@ -362,7 +407,7 @@ def mount_genie(app: FastAPI):
                 else reply.message
             )
             chat.history = chat.history[-10:] + [
-                {"role": "user", "parts": [{"text": body.message}]},
+                {"role": "user", "parts": [{"text": message}]},
                 {"role": "model", "parts": [{"text": summary[:4000]}]},
             ]
             return reply

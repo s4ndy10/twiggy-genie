@@ -51,6 +51,25 @@ def test_intervening_turn_discards_approval(client):
     assert send(client, headers, "cart")["result"]["total"] == 343
 
 
+def test_stream_checkout(client):
+    headers = {**login(client), "Accept": "text/event-stream"}
+    send(client, {"Authorization": headers["Authorization"]}, "add D0001")
+    for message, tool in [("preview", "preview_order"), ("yes", "place_order")]:
+        response = client.post(
+            "/api/genie/chat", headers=headers, json={"message": message}
+        )
+        assert response.headers["content-type"].startswith("text/event-stream")
+        events = [
+            line[7:]
+            for line in response.text.splitlines()
+            if line.startswith("event: ")
+        ]
+        assert events[:2] == ["tool", "tool_end"]
+        assert events[2] == "text" and events[-1] == "done"
+        assert tool in response.text and "confirmation_id" not in response.text
+    assert "PLACED" in response.text
+
+
 def test_model_follow_up_and_forbidden_tool(client, monkeypatch):
     headers = login(client)
     monkeypatch.setenv("GEMINI_API_KEY", "test")

@@ -62,10 +62,38 @@ curl -X POST http://127.0.0.1:8000/api/eval/token \
 
 Both regular and evaluation users can read `GET /api/profile` and update individual fields with `PATCH /api/profile` using their bearer token. Set `city` and `diet` (`veg`, `jain`, `eggetarian`, `nonveg`) after signup. The default budget is ₹500. Supply `lat` and `lng` together if known. Changing the address clears stale coordinates, and changing cities clears the previous address unless a new one is supplied.
 
+## Genie web app
+
+Start the seeded API on port 8000 as above. In another terminal with Node 22.12+
+and npm, run:
+
+```sh
+cd frontend
+npm ci
+npm run dev
+```
+
+Open [localhost:5173](http://localhost:5173). The Vite dev server proxies `/api`
+to FastAPI. Set `API_URL` before `npm run dev` if the backend uses another port.
+`npm run build` type-checks the app and creates `frontend/dist`.
+
+The demo creates a guest via `/api/eval/token` and keeps the bearer token in
+the tab's session storage. Edit preferences to change the Bengaluru vegetarian
+profile. Try **Masala dosa → Add → Review order → Yes, confirm order**. Use
+**My orders** to track or cancel an order. On mobile, tap the bag to view the cart.
+
+Food photos: Unsplash [dosa](https://images.unsplash.com/photo-1668236543090-82eba5ee5976),
+[biryani](https://images.unsplash.com/photo-1589302168068-964664d93dc0) and
+[paneer](https://images.unsplash.com/photo-1567188040759-fb8a883dc6d8).
+
 ## Genie chat API
 
 Send one message at a time with the same bearer token. The response contains
 `message`, the MCP `tool` called (if any), and its structured `result`.
+With `Accept: text/event-stream`, the same POST emits `tool` before the MCP
+call, `tool_end` with its outcome, `text` for each formatted response line,
+then `done` with the JSON reply. A stream failure emits `error`. The server
+keeps checkout confirmation IDs out of the stream.
 
 ```sh
 curl -X POST http://127.0.0.1:8000/api/genie/chat \
