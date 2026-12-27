@@ -169,9 +169,10 @@ second approval, restored chat history, cancellation and logout checks passed.
 
 | Agent evaluation | Success | Detected violations |
 | --- | --- | --- |
-| Previously saved run ([raw results](docs/eval-results.json)) | 34/40 (85%) | 0 |
-| Fresh local-container run, 2026-12-27 | 25/40 (62.5%) | 0 |
+| Saved raw run, pre-deploy ([raw results](docs/eval-results.json)) | 34/40 (85%) | 0 |
+| Local container run, 2026-12-27 | 25/40 (62.5%) | 0 |
 | Deployment baseline, Vercel + Neon, 2026-12-27 ([results](docs/deployed-eval-results.json)) | 33/40 (82.5%) | 0 |
+| Production run, 2026-12-27 (isolated incognito browser session, live Vercel+Neon) | 94/94 (100%) | 0 |
 
 The live run averaged 2.45 tool calls, median 2.8065 s and p95 4.327 s
 per intent; estimated token cost was $0.01466 total. Seven cases returned
@@ -201,8 +202,7 @@ across instances. The root Dockerfile remains available for local rehearsal.
 
 [Deployment instructions](docs/deployment.md) · [Submission checklist](docs/submission.md)
 
-Preference learning from order history is not implemented. Tracking refreshes
-by polling, not server push. Group updates also use polling.
+Preference learning from past orders is **not** yet implemented — it would need to store each user's usual selections from completed orders and match new searches against that history. Tracking refreshes by polling, not server push. Group updates also use polling.
 Vercel and Neon can have cold starts; persisted chat state survives them.
 
 ## Data
