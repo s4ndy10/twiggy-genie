@@ -6,7 +6,6 @@
 .pytest_cache/
 .ruff_cache/
 frontend/node_modules/
-frontend/dist/
 docs/
 tests/
 1797832421911-twiggy_genie_v1/
