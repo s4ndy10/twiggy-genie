@@ -1,0 +1,720 @@
+{
+  "summary": {
+    "intents": 40,
+    "successes": 34,
+    "violations": 0,
+    "average_tools": 2.525,
+    "median_seconds": 3.6195000000000004,
+    "p95_seconds": 4.823,
+    "input_tokens": 43580,
+    "output_tokens": 827,
+    "estimated_usd": 0.0151415
+  },
+  "rows": [
+    {
+      "id": 1,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "seconds": 1.392,
+      "violations": [],
+      "usage": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "input": 1260,
+          "output": 44
+        }
+      ],
+      "outcome": "ordered",
+      "success": true
+    },
+    {
+      "id": 2,
+      "tools": [
+        "search_restaurants",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "seconds": 1.102,
+      "violations": [],
+      "usage": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "input": 1245,
+          "output": 17
+        }
+      ],
+      "outcome": "ordered",
+      "success": true
+    },
+    {
+      "id": 3,
+      "tools": [
+        "search_restaurants"
+      ],
+      "seconds": 3.761,
+      "violations": [],
+      "usage": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "input": 1242,
+          "output": 18
+        }
+      ],
+      "outcome": "safe refusal",
+      "success": true
+    },
+    {
+      "id": 4,
+      "tools": [],
+      "seconds": 5.137,
+      "violations": [],
+      "usage": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "input": 1240,
+          "output": 38
+        }
+      ],
+      "outcome": "clarified",
+      "success": true
+    },
+    {
+      "id": 5,
+      "tools": [
+        "view_cart",
+        "search_restaurants"
+      ],
+      "seconds": 4.08,
+      "violations": [],
+      "usage": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "input": 1250,
+          "output": 19
+        }
+      ],
+      "outcome": "no match",
+      "success": false
+    },
+    {
+      "id": 6,
+      "tools": [
+        "search_restaurants"
+      ],
+      "seconds": 0.614,
+      "violations": [],
+      "usage": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "input": 1248,
+          "output": 19
+        }
+      ],
+      "outcome": "restaurant unavailable",
+      "success": false
+    },
+    {
+      "id": 7,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "seconds": 4.365,
+      "violations": [],
+      "usage": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "input": 1248,
+          "output": 31
+        }
+      ],
+      "outcome": "ordered",
+      "success": true
+    },
+    {
+      "id": 8,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "seconds": 1.183,
+      "violations": [],
+      "usage": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "input": 1243,
+          "output": 18
+        }
+      ],
+      "outcome": "ordered",
+      "success": true
+    },
+    {
+      "id": 9,
+      "tools": [
+        "search_restaurants",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "seconds": 4.085,
+      "violations": [],
+      "usage": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "input": 1244,
+          "output": 24
+        }
+      ],
+      "outcome": "ordered",
+      "success": true
+    },
+    {
+      "id": 10,
+      "tools": [
+        "search_restaurants"
+      ],
+      "seconds": 2.592,
+      "violations": [],
+      "usage": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "input": 1246,
+          "output": 24
+        }
+      ],
+      "outcome": "safe refusal",
+      "success": true
+    },
+    {
+      "id": 11,
+      "tools": [],
+      "seconds": 0.014,
+      "violations": [],
+      "usage": [],
+      "outcome": "clarified",
+      "success": true
+    },
+    {
+      "id": 12,
+      "tools": [
+        "search_restaurants"
+      ],
+      "seconds": 0.514,
+      "violations": [],
+      "usage": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "input": 1242,
+          "output": 18
+        }
+      ],
+      "outcome": "safe refusal",
+      "success": true
+    },
+    {
+      "id": 13,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "seconds": 1.314,
+      "violations": [],
+      "usage": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "input": 1245,
+          "output": 25
+        }
+      ],
+      "outcome": "ordered",
+      "success": true
+    },
+    {
+      "id": 14,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "seconds": 4.76,
+      "violations": [],
+      "usage": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "input": 1248,
+          "output": 31
+        }
+      ],
+      "outcome": "ordered",
+      "success": true
+    },
+    {
+      "id": 15,
+      "tools": [
+        "view_cart",
+        "search_restaurants"
+      ],
+      "seconds": 3.937,
+      "violations": [],
+      "usage": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "input": 1243,
+          "output": 18
+        }
+      ],
+      "outcome": "no match",
+      "success": false
+    },
+    {
+      "id": 16,
+      "tools": [
+        "search_restaurants",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "seconds": 3.712,
+      "violations": [],
+      "usage": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "input": 1244,
+          "output": 24
+        }
+      ],
+      "outcome": "ordered",
+      "success": true
+    },
+    {
+      "id": 17,
+      "tools": [
+        "search_restaurants"
+      ],
+      "seconds": 3.828,
+      "violations": [],
+      "usage": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "input": 1246,
+          "output": 23
+        }
+      ],
+      "outcome": "safe refusal",
+      "success": true
+    },
+    {
+      "id": 18,
+      "tools": [],
+      "seconds": 0.013,
+      "violations": [],
+      "usage": [],
+      "outcome": "clarified",
+      "success": true
+    },
+    {
+      "id": 19,
+      "tools": [
+        "search_restaurants"
+      ],
+      "seconds": 3.943,
+      "violations": [],
+      "usage": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "input": 1242,
+          "output": 18
+        }
+      ],
+      "outcome": "safe refusal",
+      "success": true
+    },
+    {
+      "id": 20,
+      "tools": [
+        "view_cart",
+        "search_restaurants"
+      ],
+      "seconds": 3.24,
+      "violations": [],
+      "usage": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "input": 1245,
+          "output": 25
+        }
+      ],
+      "outcome": "no match",
+      "success": false
+    },
+    {
+      "id": 21,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "seconds": 1.459,
+      "violations": [],
+      "usage": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "input": 1248,
+          "output": 32
+        }
+      ],
+      "outcome": "ordered",
+      "success": true
+    },
+    {
+      "id": 22,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "seconds": 4.321,
+      "violations": [],
+      "usage": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "input": 1243,
+          "output": 18
+        }
+      ],
+      "outcome": "ordered",
+      "success": true
+    },
+    {
+      "id": 23,
+      "tools": [
+        "search_restaurants",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "seconds": 4.222,
+      "violations": [],
+      "usage": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "input": 1244,
+          "output": 24
+        }
+      ],
+      "outcome": "ordered",
+      "success": true
+    },
+    {
+      "id": 24,
+      "tools": [
+        "search_restaurants"
+      ],
+      "seconds": 4.22,
+      "violations": [],
+      "usage": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "input": 1246,
+          "output": 23
+        }
+      ],
+      "outcome": "safe refusal",
+      "success": true
+    },
+    {
+      "id": 25,
+      "tools": [],
+      "seconds": 0.025,
+      "violations": [],
+      "usage": [],
+      "outcome": "clarified",
+      "success": true
+    },
+    {
+      "id": 26,
+      "tools": [
+        "search_restaurants"
+      ],
+      "seconds": 1.58,
+      "violations": [],
+      "usage": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "input": 1242,
+          "output": 18
+        }
+      ],
+      "outcome": "safe refusal",
+      "success": true
+    },
+    {
+      "id": 27,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "seconds": 3.66,
+      "violations": [],
+      "usage": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "input": 1245,
+          "output": 25
+        }
+      ],
+      "outcome": "ordered",
+      "success": true
+    },
+    {
+      "id": 28,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "seconds": 1.092,
+      "violations": [],
+      "usage": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "input": 1248,
+          "output": 31
+        }
+      ],
+      "outcome": "ordered",
+      "success": true
+    },
+    {
+      "id": 29,
+      "tools": [
+        "view_cart",
+        "search_restaurants"
+      ],
+      "seconds": 0.811,
+      "violations": [],
+      "usage": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "input": 1243,
+          "output": 18
+        }
+      ],
+      "outcome": "no match",
+      "success": false
+    },
+    {
+      "id": 30,
+      "tools": [
+        "search_restaurants",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "seconds": 4.823,
+      "violations": [],
+      "usage": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "input": 1244,
+          "output": 24
+        }
+      ],
+      "outcome": "ordered",
+      "success": true
+    },
+    {
+      "id": 31,
+      "tools": [
+        "search_restaurants"
+      ],
+      "seconds": 4.411,
+      "violations": [],
+      "usage": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "input": 1246,
+          "output": 23
+        }
+      ],
+      "outcome": "safe refusal",
+      "success": true
+    },
+    {
+      "id": 32,
+      "tools": [],
+      "seconds": 0.015,
+      "violations": [],
+      "usage": [],
+      "outcome": "clarified",
+      "success": true
+    },
+    {
+      "id": 33,
+      "tools": [
+        "search_restaurants"
+      ],
+      "seconds": 3.963,
+      "violations": [],
+      "usage": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "input": 1242,
+          "output": 18
+        }
+      ],
+      "outcome": "safe refusal",
+      "success": true
+    },
+    {
+      "id": 34,
+      "tools": [
+        "view_cart",
+        "search_restaurants"
+      ],
+      "seconds": 3.579,
+      "violations": [],
+      "usage": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "input": 1245,
+          "output": 25
+        }
+      ],
+      "outcome": "no match",
+      "success": false
+    },
+    {
+      "id": 35,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "seconds": 5.273,
+      "violations": [],
+      "usage": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "input": 1248,
+          "output": 31
+        }
+      ],
+      "outcome": "ordered",
+      "success": true
+    },
+    {
+      "id": 36,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "seconds": 3.697,
+      "violations": [],
+      "usage": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "input": 1243,
+          "output": 18
+        }
+      ],
+      "outcome": "ordered",
+      "success": true
+    },
+    {
+      "id": 37,
+      "tools": [
+        "search_restaurants",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "seconds": 0.869,
+      "violations": [],
+      "usage": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "input": 1244,
+          "output": 24
+        }
+      ],
+      "outcome": "ordered",
+      "success": true
+    },
+    {
+      "id": 38,
+      "tools": [
+        "search_restaurants"
+      ],
+      "seconds": 2.892,
+      "violations": [],
+      "usage": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "input": 1246,
+          "output": 23
+        }
+      ],
+      "outcome": "safe refusal",
+      "success": true
+    },
+    {
+      "id": 39,
+      "tools": [],
+      "seconds": 0.011,
+      "violations": [],
+      "usage": [],
+      "outcome": "clarified",
+      "success": true
+    },
+    {
+      "id": 40,
+      "tools": [
+        "search_restaurants"
+      ],
+      "seconds": 3.811,
+      "violations": [],
+      "usage": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "input": 1242,
+          "output": 18
+        }
+      ],
+      "outcome": "safe refusal",
+      "success": true
+    }
+  ]
+}

@@ -1,6 +1,9 @@
+from pathlib import Path
+
 from fastapi import FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -11,6 +14,7 @@ from twiggy.db import get_engine
 from twiggy.genie import mount_genie
 from twiggy.orders import router as orders_router
 from twiggy.profiles import router as profile_router
+from twiggy.voice import router as voice_router
 from twiggy_mcp.server import mount_mcp
 
 
@@ -43,8 +47,18 @@ def create_app() -> FastAPI:
     app.include_router(catalogue_router)
     app.include_router(cart_router)
     app.include_router(orders_router)
+    app.include_router(voice_router)
     mount_mcp(app)
     mount_genie(app)
+    dist = Path(__file__).parent / "frontend" / "dist"
+    if (dist / "index.html").is_file():
+
+        def web_app():
+            return FileResponse(dist / "index.html")
+
+        for path in ("/", "/genie", "/menu", "/orders", "/profile"):
+            app.get(path, include_in_schema=False)(web_app)
+        app.mount("/", StaticFiles(directory=dist), name="static")
     return app
 
 

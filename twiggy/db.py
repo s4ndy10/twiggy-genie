@@ -17,7 +17,9 @@ def get_engine() -> Engine:
         raise SQLAlchemyError("DATABASE_URL is required")
     # Neon supplies a plain postgresql:// URL. Use Psycopg 3 explicitly.
     database = make_url(url).set(drivername="postgresql+psycopg")
-    return create_engine(database, pool_pre_ping=True, connect_args={"connect_timeout": 5})
+    return create_engine(
+        database, pool_pre_ping=True, connect_args={"connect_timeout": 5}
+    )
 
 
 def get_session() -> Iterator[Session]:

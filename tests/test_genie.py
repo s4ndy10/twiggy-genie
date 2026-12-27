@@ -123,6 +123,35 @@ def test_exact_quantity_and_ambiguous_references(client):
     assert send(client, headers, "cart")["result"]["total"] == 1029
 
 
+def test_delegated_order_stops_at_preview_and_retains_limit(client, monkeypatch):
+    headers = login(client, 1000)
+
+    async def search(*args):
+        return "search_restaurants", {"q": "masala dosa", "min_spice": 4, "max_eta": 30}
+
+    monkeypatch.setattr("twiggy.genie.choose_action", search)
+    reply = send(client, headers, "Order something spicy under ₹350")
+    assert reply["tool"] == "preview_order"
+    cart = reply["result"]["cart"]
+    assert cart["budget"] == 350 and cart["total"] <= 350
+    assert client.get("/api/orders", headers=headers).json() == []
+    assert send(client, headers, "make it two")["result"] is None
+    assert not send(client, headers, "yes")["tool"]
+    assert send(client, headers, "cart")["result"]["total"] == cart["total"]
+
+
+def test_requested_budget_applies_to_button_edits(client, monkeypatch):
+    headers = login(client, 1000)
+
+    async def search(*args):
+        return "search_restaurants", {"q": "dosa"}
+
+    monkeypatch.setattr("twiggy.genie.choose_action", search)
+    send(client, headers, "Find dosa under 400")
+    assert send(client, headers, "add D0001")["result"]["budget"] == 400
+    assert send(client, headers, "add D0001")["result"] is None
+
+
 def test_groq_fallback_and_unknown_dish(client, monkeypatch):
     headers = login(client)
     monkeypatch.setenv("GEMINI_API_KEY", "test-gemini")

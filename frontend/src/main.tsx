@@ -11,21 +11,25 @@ import {
   Clock3,
   IndianRupee,
   Salad,
-  SlidersHorizontal,
   Plus,
   Minus,
   X,
-  Leaf,
-  Wallet,
   ShieldCheck,
-  Terminal,
   Check,
   LoaderCircle,
   Trash2,
-  ShoppingBasket,
+  Moon,
+  Sun,
+  UserRound,
+  Utensils,
+  MessageCircle,
+  ArrowRight,
+  ArrowLeft,
+  Flame,
+  ArrowDown,
 } from "lucide-react";
 import "@fontsource-variable/dm-sans";
-import "@fontsource-variable/bricolage-grotesque";
+import "@fontsource-variable/outfit";
 import "./style.css";
 import {
   api,
@@ -36,35 +40,36 @@ import {
   type Profile,
   type Order,
 } from "./api";
+import { ProfilePage } from "./Profile";
+import { MenuPage, Restaurant } from "./Menu";
+import { OrdersPage, Tracker, active } from "./Orders";
+import { Home } from "./Home";
+import { Voice } from "./Voice";
 
-const diets: Record<string, string> = {
-  veg: "Vegetarian",
-  nonveg: "Non-vegetarian",
-  eggetarian: "Eggetarian",
-  jain: "Jain",
-};
-const shortcuts = [
+const pages = [
+  ["Genie", MessageCircle],
+  ["Menu", Utensils],
+  ["Orders", ReceiptText],
+  ["Profile", UserRound],
+] as const;
+const route = () =>
+  pages.find(([name]) => location.pathname === `/${name.toLowerCase()}`)?.[0] ||
+  "Home";
+const ideas = [
   ["dosa", "Masala dosa"],
   ["biryani", "Biryani"],
-  ["paneer", "Paneer tikka"],
+  ["curry", "Paneer butter masala"],
+  ["chaat", "Pav bhaji"],
+  ["idli", "Idli sambar"],
+  ["thali", "Veg thali"],
+  ["rice", "Fried rice"],
 ];
 const prompts = [
-  {
-    icon: IndianRupee,
-    label: "Meals under ₹300",
-    query: "Show me meals under ₹300",
-  },
-  {
-    icon: Clock3,
-    label: "Under 30 min",
-    query: "Find food delivered within 30 minutes",
-  },
-  {
-    icon: Salad,
-    label: "Something healthy",
-    query: "Find me something healthy",
-  },
-];
+  [IndianRupee, "Under ₹300", "Find me meals under ₹300"],
+  [Clock3, "In 30 minutes", "What can arrive within 30 minutes?"],
+  [Flame, "Something spicy", "Show me spicy dishes"],
+  [Salad, "Light & healthy", "Find me a healthy meal"],
+] as const;
 const toolNames: Record<string, string> = {
   search_restaurants: "Search restaurants",
   get_menu: "Read menu",
@@ -72,475 +77,624 @@ const toolNames: Record<string, string> = {
   preview_order: "Preview order",
   place_order: "Place order",
   view_cart: "Read cart",
-  cancel_order: "Cancel order",
   track_order: "Track order",
+  cancel_order: "Cancel order",
 };
 
+function Welcome({
+  send,
+  locked,
+}: {
+  send: (message: string) => void;
+  locked: boolean;
+}) {
+  const slider = useRef<HTMLDivElement>(null);
+  const [edge, setEdge] = useState("start");
+  function slide(direction: number) {
+    const el = slider.current!;
+    el.scrollBy({
+      left: direction * (el.firstElementChild!.clientWidth + 16) * 2,
+    });
+  }
+  return (
+    <div className="welcome">
+      <div className="intro">
+        <img src="/mark.svg" alt="" />
+        <h1>
+          What are you <em>craving?</em>
+        </h1>
+        <p>
+          Tell me a dish, a budget, or just a mood. I’ll find your next meal.
+        </p>
+      </div>
+      <div className="row discover">
+        <h2>Explore favourites</h2>
+        <div>
+          <button
+            disabled={edge === "start"}
+            aria-label="Previous dishes"
+            onClick={() => slide(-1)}
+          >
+            <ArrowLeft />
+          </button>
+          <button
+            disabled={edge === "end"}
+            aria-label="Next dishes"
+            onClick={() => slide(1)}
+          >
+            <ArrowRight />
+          </button>
+        </div>
+      </div>
+      <div
+        className="carousel"
+        ref={slider}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          setEdge(
+            el.scrollLeft < 2
+              ? "start"
+              : el.scrollWidth - el.clientWidth - el.scrollLeft < 2
+                ? "end"
+                : "",
+          );
+        }}
+      >
+        {ideas.map(([id, name]) => (
+          <button
+            key={id}
+            disabled={locked}
+            onClick={() => send(`search ${name}`)}
+          >
+            <img src={`/${id}.webp`} alt="" />
+            <span>
+              {name}
+              <ArrowUpRight />
+            </span>
+          </button>
+        ))}
+      </div>
+      <div className="chips prompts">
+        {prompts.map(([Icon, title, message]) => (
+          <button key={title} disabled={locked} onClick={() => send(message)}>
+            <Icon />
+            {title}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function App() {
+  const [page, setPage] = useState(route);
+  const [dark, setDark] = useState(
+    document.documentElement.dataset.theme === "dark",
+  );
   const [profile, setProfile] = useState<Profile>();
   const [cart, setCart] = useState<Cart>();
   const [orders, setOrders] = useState<Order[]>([]);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const [recording, setRecording] = useState(false);
   const [error, setError] = useState("");
-  const [modal, setModal] = useState("");
+  const [drawer, setDrawer] = useState(false);
+  const [tracking, setTracking] = useState(true);
+  const [jump, setJump] = useState(false);
   const log = useRef<HTMLDivElement>(null);
-  const dialog = useRef<HTMLDialogElement>(null);
-  const locked = busy || !profile;
-  const count = cart?.items.reduce((n, item) => n + item.quantity, 0) || 0;
-  async function refresh() {
-    setCart(await api<Cart>("cart"));
+  const follow = useRef(true);
+  const locked = busy || recording || !profile;
+  const last = turns.at(-1);
+  const approval = last?.approval;
+  const count = cart?.items.reduce((n, i) => n + i.quantity, 0) || 0;
+  const ongoing = orders.find(active);
+  const showTracker = tracking && ongoing && !count;
+  const sidebar =
+    (page === "Genie" || page === "Menu") && (!!count || !!showTracker);
+  const drawerRef = useRef<HTMLDialogElement>(null);
+  function toggle() {
+    const next = dark ? "light" : "dark";
+    localStorage.setItem("theme", next);
+    document.documentElement.dataset.theme = next;
+    setDark(!dark);
   }
+  function navigate(name: typeof page) {
+    setDrawer(false);
+    setError("");
+    if (name !== page || location.hash) {
+      history.pushState(
+        null,
+        "",
+        name === "Home" ? "/" : "/" + name.toLowerCase(),
+      );
+      setPage(name);
+    }
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
+  async function refresh() {
+    const [basket, list] = await Promise.all([
+      api<Cart>("cart"),
+      api<Order[]>("orders"),
+    ]);
+    setCart(basket);
+    setOrders(list);
+  }
+  const needsSession = page !== "Home" && !profile;
   useEffect(() => {
+    if (!needsSession) return;
     start()
-      .then(setProfile)
+      .then((p) => {
+        setProfile(p);
+        if (location.pathname !== "/" && (!p.diet || !p.city)) {
+          history.replaceState(null, "", "/profile");
+          setPage("Profile");
+        }
+      })
       .then(refresh)
       .catch((e) => setError(e.message));
+  }, [needsSession]);
+  useEffect(() => {
+    const pop = () => {
+      setDrawer(false);
+      setPage(route());
+    };
+    window.addEventListener("popstate", pop);
+    return () => window.removeEventListener("popstate", pop);
   }, []);
   useEffect(() => {
-    if (modal) dialog.current?.showModal();
-    else dialog.current?.close();
-  }, [modal]);
+    if (!ongoing || busy) return;
+    let current = true;
+    const timer = setInterval(() => {
+      if (!document.hidden)
+        api<Order[]>("orders")
+          .then((list) => {
+            if (current) setOrders(list);
+          })
+          .catch((e) => setError(e.message));
+    }, 5000);
+    return () => {
+      current = false;
+      clearInterval(timer);
+    };
+  }, [!!ongoing, busy]);
   useEffect(() => {
-    if (log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [turns]);
-
-  async function send(value: string) {
-    const query = value.trim();
+    if (drawer) drawerRef.current?.showModal();
+    else drawerRef.current?.close();
+  }, [drawer]);
+  function latest() {
+    const el = log.current;
+    if (!el || !el.lastElementChild) return;
+    const top =
+      el.scrollHeight -
+      Math.max(el.clientHeight, el.lastElementChild.clientHeight + 40);
+    el.scrollTo({ top: Math.max(0, top) });
+  }
+  useEffect(() => {
+    if (follow.current) latest();
+  }, [turns, page]);
+  async function send(message: string, label = message, stay = false) {
+    const query = message.trim();
     if (!query || locked) return;
+    if (!stay) navigate("Genie");
     setBusy(true);
-    setModal("");
     setError("");
     setInput("");
-    setTurns((t) => [...t, { query, message: "" }]);
+    follow.current = true;
+    setTurns((t) => [...t, { query: label, message: "" }]);
     try {
-      await chat(query, (turn) => setTurns((t) => [...t.slice(0, -1), turn]));
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      await refresh().catch((e) => setError(e.message));
-      setBusy(false);
-    }
-  }
-  async function showOrders() {
-    try {
-      setOrders(await api<Order[]>("orders"));
-      setModal("My orders");
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }
-  async function save(form: HTMLFormElement) {
-    const values = Object.fromEntries(new FormData(form));
-    try {
-      const next = await api<Profile>("profile", "PATCH", {
-        ...values,
-        budget: Number(values.budget),
-        address: values.address || null,
-        allergens: String(values.allergens)
-          .split(",")
-          .map((x) => x.trim())
-          .filter(Boolean),
+      await chat(query, (turn) => {
+        setTurns((t) => [...t.slice(0, -1), { ...turn, query: label }]);
+        if (turn.tool === "place_order" && turn.orderId) setTracking(true);
+        if (stay && turn.ok === false && turn.message) setError(turn.message);
       });
-      setProfile(next);
-      setModal("");
-      setError("");
-      setTurns([]);
       await refresh();
     } catch (e) {
       setError((e as Error).message);
+    } finally {
+      setBusy(false);
     }
   }
-  const preferences = () => setModal("Preferences");
+  const actions = {
+    locked,
+    add: (id: string, label: string) =>
+      send(`add ${id}`, `Add ${label}`, page === "Menu"),
+  };
+  const orderActions = {
+    locked,
+    cancel: (id: number) => send(`cancel ${id}`, `Cancel order #${id}`, true),
+    shop: () => {
+      setTracking(false);
+      navigate("Menu");
+    },
+  };
   const basket = (
-    <section className="basket box">
-      <h2>
-        <ShoppingBag />
-        Your cart <span className="badge">{count}</span>
-      </h2>
+    <section className="basket panel">
+      <div className="row">
+        <h2>
+          <ShoppingBag />
+          {approval ? "Review order" : "Your cart"}
+        </h2>
+        {drawer && (
+          <button onClick={() => setDrawer(false)} aria-label="Close cart">
+            <X />
+          </button>
+        )}
+      </div>
       {!cart?.items.length ? (
         <div className="empty">
-          <div className="basketIcon">
-            <ShoppingBasket size={52} strokeWidth={1.5} />
-            <Sparkles size={21} />
-          </div>
+          <ShoppingBag />
           <h3>Your cart is empty</h3>
-          <p>
-            Ask Genie to find something
-            <br />
-            delicious to get started.
-          </p>
+          <button className="primary" onClick={() => navigate("Menu")}>
+            Explore menu
+          </button>
         </div>
       ) : (
         <>
-          <strong>{cart.restaurant_name}</strong>
-          {cart.items.map((i) => (
-            <div key={i.dish_id} className="line">
-              <div>
-                {i.name}
-                <div className="stepper">
-                  <button
-                    aria-label={"Decrease " + i.name}
-                    disabled={locked}
-                    onClick={() =>
-                      send(
-                        i.quantity === 1
-                          ? `remove ${i.dish_id}`
-                          : `set ${i.dish_id} ${i.quantity - 1}`,
-                      )
-                    }
-                  >
-                    {i.quantity === 1 ? <Trash2 /> : <Minus />}
-                  </button>
-                  {i.quantity}
-                  <button
-                    aria-label={"Increase " + i.name}
-                    disabled={locked}
-                    onClick={() => send(`set ${i.dish_id} ${i.quantity + 1}`)}
-                  >
-                    <Plus />
-                  </button>
+          <p>{cart.restaurant_name}</p>
+          <div className="lines">
+            {cart.items.map((i) => (
+              <div className="row" key={i.dish_id}>
+                <div>
+                  {approval && `${i.quantity} × `}
+                  {i.name}
+                  {!approval && (
+                    <div className="stepper">
+                      <button
+                        disabled={locked}
+                        aria-label={`Decrease ${i.name}`}
+                        onClick={() =>
+                          send(
+                            i.quantity === 1
+                              ? `remove ${i.dish_id}`
+                              : `set ${i.dish_id} ${i.quantity - 1}`,
+                            `Decrease ${i.name}`,
+                            true,
+                          )
+                        }
+                      >
+                        {i.quantity === 1 ? <Trash2 /> : <Minus />}
+                      </button>
+                      {i.quantity}
+                      <button
+                        disabled={locked}
+                        aria-label={`Increase ${i.name}`}
+                        onClick={() =>
+                          send(
+                            `set ${i.dish_id} ${i.quantity + 1}`,
+                            `Increase ${i.name}`,
+                            true,
+                          )
+                        }
+                      >
+                        <Plus />
+                      </button>
+                    </div>
+                  )}
                 </div>
+                <b>₹{i.subtotal}</b>
               </div>
-              <b>₹{i.subtotal}</b>
+            ))}
+            <div className="row">
+              <b>Total</b>
+              <b>₹{cart.total}</b>
             </div>
-          ))}
-          <div className="line">
-            <b>Total</b>
-            <b>₹{cart.total}</b>
           </div>
-          <p>{cart.issue || `Estimated delivery · ${cart.eta_minutes} min`}</p>
+          <p className="meta">
+            <MapPin />
+            {profile?.address || "City centre"}, {profile?.city}
+            <button onClick={() => navigate("Profile")}>Edit</button>
+          </p>
+          <p className="meta">
+            <Clock3 />
+            {cart.eta_minutes} min
+          </p>
+          {cart.issue && <p role="alert">{cart.issue}</p>}
+          <button
+            className="primary"
+            disabled={locked || !!cart.issue}
+            onClick={() =>
+              approval
+                ? send("yes", "Confirm order")
+                : send("preview", "Review order")
+            }
+          >
+            {approval ? `Confirm order · ₹${cart.total}` : "Review order"}{" "}
+            <ArrowRight />
+          </button>
+          {approval && (
+            <button
+              className="back"
+              disabled={locked}
+              onClick={() => send("no", "Back to cart")}
+            >
+              <ArrowLeft />
+              Back to cart
+            </button>
+          )}
         </>
       )}
-      <button
-        className="primary"
-        disabled={locked || !count || !!cart?.issue}
-        onClick={() => send("preview")}
-      >
-        Review order <ArrowUpRight size={18} />
-      </button>
     </section>
   );
-
   return (
     <>
-      <header>
-        <nav>
-          <div className="brand">
-            <span>
-              <Sparkles size={25} />
-            </span>
-            Twiggy <em>Genie</em>
-          </div>
-          <button className="city" disabled={locked} onClick={preferences}>
-            <MapPin size={18} />
-            {profile?.city || "Bengaluru"}
-            <ChevronDown size={15} />
-          </button>
-          <button
-            className="orders"
-            aria-label="My orders"
-            disabled={locked}
-            onClick={showOrders}
-          >
-            <ReceiptText size={19} />
-            <span>My orders</span>
-          </button>
-          <button
-            className="mobile"
-            aria-label="Your cart"
-            onClick={() => setModal("Cart")}
-          >
-            <ShoppingBag size={20} />
-            {count}
-          </button>
-          <button
-            className="avatar"
-            disabled={locked}
-            onClick={preferences}
-            aria-label="Preferences"
-          >
-            <SlidersHorizontal size={20} />
-          </button>
-        </nav>
-      </header>
-      <main>
-        <section className="box chat">
-          <div className="chatTitle">
-            <h2>
-              <Sparkles />
-              Genie chat
-            </h2>
-            <span className="status">
-              <i /> {busy ? "Thinking…" : profile ? "Online" : "Connecting"}
-            </span>
-          </div>
-          <div className="scroll" ref={log}>
-            {!turns.length ? (
-              <div className="welcome">
-                <div className="hero">
-                  <div>
-                    <strong>Hi, I’m Genie!</strong>
-                    <h1>
-                      What are you
-                      <br />
-                      craving today?
-                    </h1>
-                    <p>I’ll find it, add it, and help you order.</p>
-                  </div>
-                  <img src="/genie.svg" alt="" />
-                </div>
-                <h3>Explore favourites</h3>
-                <div className="cards">
-                  {shortcuts.map(([id, title]) => (
-                    <button
-                      key={id}
-                      disabled={locked}
-                      onClick={() => send("search " + title)}
-                    >
-                      <img src={`/${id}.webp`} alt="" />
-                      <span>
-                        {title}
-                        <ArrowUpRight size={17} />
-                      </span>
-                    </button>
-                  ))}
-                </div>
-                <div className="prompts">
-                  {prompts.map(({ icon: Icon, label, query }) => (
-                    <button
-                      key={label}
-                      disabled={locked}
-                      onClick={() => send(query)}
-                    >
-                      <Icon size={16} />
-                      {label}
-                    </button>
-                  ))}
-                </div>
+      {page === "Home" ? (
+        <Home
+          dark={dark}
+          toggle={toggle}
+          open={(page, prompt) => {
+            if (prompt) setInput(prompt);
+            navigate(page);
+          }}
+        />
+      ) : (
+        <>
+          <header>
+            <div className="bar">
+              <button className="brand" onClick={() => navigate("Home")}>
+                <img alt="" src="/mark.svg" />
+                Twiggy
+              </button>
+              <nav>
+                {pages.map(([name, Icon]) => (
+                  <a
+                    key={name}
+                    href={`/${name.toLowerCase()}`}
+                    aria-current={page === name ? "page" : undefined}
+                    onClick={(e) => {
+                      if (!e.ctrlKey && !e.metaKey) {
+                        e.preventDefault();
+                        navigate(name);
+                      }
+                    }}
+                  >
+                    <Icon />
+                    {name}
+                  </a>
+                ))}
+              </nav>
+              <div className="tools">
+                <button className="city" onClick={() => navigate("Profile")}>
+                  <MapPin />
+                  {profile?.city || "Set city"}
+                  <ChevronDown />
+                </button>
+                <button
+                  className="round"
+                  aria-label={`Switch to ${dark ? "light" : "dark"} mode`}
+                  onClick={toggle}
+                >
+                  {dark ? <Sun /> : <Moon />}
+                </button>
+                <button
+                  className="round"
+                  aria-label="Your cart"
+                  onClick={() => setDrawer(!drawer)}
+                >
+                  <ShoppingBag />
+                  {count > 0 && <sup>{count}</sup>}
+                </button>
               </div>
-            ) : (
-              turns.map((turn, index) => {
-                const current = index === turns.length - 1;
-                const results = turn.menus?.flatMap((menu) =>
-                  menu.dishes.map((d) => ({
-                    ...d,
-                    restaurant: menu.name,
-                    open: menu.is_open,
-                  })),
-                );
-                return (
-                  <article key={index}>
-                    <div className="query">{turn.query}</div>
-                    {turn.tool && (
-                      <div className="trace" title={turn.tool}>
-                        <Terminal size={15} />
-                        {toolNames[turn.tool]} <code>{turn.tool}</code>
-                        {turn.ok === undefined ? (
-                          <LoaderCircle className="spin" />
-                        ) : turn.ok ? (
-                          <Check />
-                        ) : (
-                          <X />
-                        )}
-                      </div>
-                    )}
-                    {results?.length ? (
-                      <div className="results">
-                        {results.map((d) => (
-                          <div key={d.id} className="line">
-                            <div>
-                              <b>
-                                {d.name} · ₹{d.price}
-                              </b>
-                              <p>
-                                {d.restaurant} · {d.eta_minutes} min · {d.id}
-                              </p>
-                            </div>
-                            <button
-                              disabled={locked || !d.open}
-                              onClick={() => send(`add ${d.id}`)}
-                            >
-                              {d.open ? "Add +" : "Closed"}
-                            </button>
-                          </div>
-                        ))}
-                      </div>
+            </div>
+          </header>
+          {error && (
+            <div className="notice" role="alert">
+              {error}
+              <button aria-label="Dismiss" onClick={() => setError("")}>
+                <X />
+              </button>
+            </div>
+          )}
+          <main className={sidebar ? "split" : ""}>
+            <div
+              className={"content " + (page === "Genie" ? "chat" : "")}
+              key={page}
+            >
+              {page === "Profile" && profile && (
+                <ProfilePage
+                  profile={profile}
+                  dark={dark}
+                  toggle={toggle}
+                  saved={(next) => {
+                    setProfile(next);
+                    setTurns([]);
+                    refresh().catch((e) => setError(e.message));
+                  }}
+                />
+              )}
+              {page === "Menu" && profile && (
+                <MenuPage profile={profile} {...actions} />
+              )}
+              {page === "Orders" && (
+                <OrdersPage orders={orders} {...orderActions} />
+              )}
+              {page === "Genie" && (
+                <>
+                  <div
+                    className="log"
+                    ref={log}
+                    onScroll={(e) => {
+                      const el = e.currentTarget;
+                      const distance =
+                        el.scrollHeight - el.scrollTop - el.clientHeight;
+                      setJump(distance > 160);
+                      if (distance < 20) follow.current = true;
+                    }}
+                    onWheel={(e) => {
+                      if (e.deltaY < 0) follow.current = false;
+                    }}
+                    onTouchStart={() => (follow.current = false)}
+                  >
+                    {!turns.length ? (
+                      <Welcome send={send} locked={locked} />
                     ) : (
-                      <div className="answer">
-                        {turn.message || (current && busy ? "Thinking…" : "")}
-                      </div>
+                      turns.map((turn, index) => (
+                        <article key={index}>
+                          <div className="query">{turn.query}</div>
+                          <div className="by">
+                            <img src="/mark.svg" alt="" />
+                            Genie
+                          </div>
+                          {turn.trace?.map((call, i) => (
+                            <details className="trace" key={i}>
+                              <summary>
+                                {call.ok === undefined ? (
+                                  <LoaderCircle className="spin" />
+                                ) : call.ok ? (
+                                  <Check />
+                                ) : (
+                                  <X />
+                                )}
+                                {toolNames[call.name]}
+                                {call.elapsed !== undefined && (
+                                  <small>{call.elapsed} ms</small>
+                                )}
+                                <ChevronDown />
+                              </summary>
+                              <code>MCP · {call.name}</code>
+                            </details>
+                          ))}
+                          {turn.menus?.length ? (
+                            turn.menus.map((menu) => (
+                              <Restaurant
+                                key={menu.id}
+                                menu={menu}
+                                limited
+                                {...actions}
+                              />
+                            ))
+                          ) : (
+                            <div className="answer">
+                              {turn.message ||
+                                (turn === last && busy ? "Thinking…" : "")}
+                            </div>
+                          )}
+                          {turn.approval && turn === last && (
+                            <div className="approval">
+                              <button
+                                disabled={locked}
+                                className="primary"
+                                onClick={() => send("yes")}
+                              >
+                                Yes, confirm order
+                              </button>
+                              <button
+                                disabled={locked}
+                                onClick={() => send("no")}
+                              >
+                                No, go back
+                              </button>
+                            </div>
+                          )}
+                          {turn.orderId && (
+                            <button
+                              className="link"
+                              onClick={() => navigate("Orders")}
+                            >
+                              View orders <ArrowRight />
+                            </button>
+                          )}
+                        </article>
+                      ))
                     )}
-                    {turn.approval && current && (
-                      <div className="approval">
+                  </div>
+                  <div className="bottom">
+                    {jump && turns.length > 0 && (
+                      <button
+                        className="round jump"
+                        aria-label="Scroll to bottom"
+                        onClick={() => {
+                          follow.current = true;
+                          log.current?.scrollTo({
+                            top: log.current.scrollHeight,
+                          });
+                        }}
+                      >
+                        <ArrowDown />
+                      </button>
+                    )}
+                    <form
+                      className="composer"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        if (!recording) send(input);
+                      }}
+                    >
+                      {!recording && (
+                        <>
+                          <Sparkles />
+                          <input
+                            aria-label="Message Genie"
+                            maxLength={1500}
+                            placeholder="What sounds good?"
+                            value={input}
+                            onChange={(e) => setInput(e.target.value)}
+                          />
+                        </>
+                      )}
+                      {!drawer && (
+                        <Voice
+                          disabled={locked || !!input.trim()}
+                          active={setRecording}
+                          error={setError}
+                          approval={!!approval}
+                          submit={(message) => send(message)}
+                        />
+                      )}
+                      {!recording && (
                         <button
-                          className="primary"
-                          disabled={locked}
-                          onClick={() => send("yes")}
+                          className="send"
+                          aria-label="Send"
+                          disabled={locked || !input.trim()}
                         >
-                          Yes, confirm order
+                          {busy ? (
+                            <LoaderCircle className="spin" />
+                          ) : (
+                            <ArrowUp />
+                          )}
                         </button>
-                        <button disabled={locked} onClick={() => send("no")}>
-                          No, go back
-                        </button>
-                      </div>
-                    )}
-                  </article>
-                );
-              })
+                      )}
+                    </form>
+                    <small>
+                      <ShieldCheck />{" "}
+                      {recording
+                        ? "Tap Stop & send within 30s · Transcribed by Groq"
+                        : approval
+                          ? "Say “yes” in a new recording to confirm."
+                          : "You’ll always confirm before an order is placed."}
+                    </small>
+                  </div>
+                </>
+              )}
+            </div>
+            {sidebar && (
+              <aside>
+                {showTracker ? (
+                  <Tracker order={ongoing} {...orderActions} />
+                ) : (
+                  !drawer && basket
+                )}
+              </aside>
             )}
-          </div>
-          <div className="bottom">
-            {error && <p role="alert">{error}</p>}
-            <form
-              className="composer"
-              onSubmit={(e) => {
-                e.preventDefault();
-                send(input);
+            <dialog
+              ref={drawerRef}
+              aria-label="Your cart"
+              className="drawer"
+              onClose={() => setDrawer(false)}
+              onClick={(e) => {
+                if (
+                  e.target === e.currentTarget &&
+                  e.clientX < e.currentTarget.getBoundingClientRect().left
+                )
+                  setDrawer(false);
               }}
             >
-              <input
-                maxLength={1500}
-                aria-label="Message Genie"
-                placeholder="Ask Genie for a dish, cuisine or craving…"
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-              />
-              <button
-                className="send"
-                aria-label="Send"
-                disabled={locked || !input.trim()}
-              >
-                <ArrowUp />
-              </button>
-            </form>
-            <small>
-              <ShieldCheck size={15} />
-              Genie always asks before placing an order.
-            </small>
-          </div>
-        </section>
-        <aside>
-          {basket}
-          <section className="box prefs">
-            <h2>
-              Preferences
-              <button disabled={locked} onClick={preferences}>
-                Edit
-              </button>
-            </h2>
-            <p>
-              <Leaf />
-              Diet<b>{diets[profile?.diet || "veg"]}</b>
-            </p>
-            <p>
-              <Wallet />
-              Budget<b>₹{profile?.budget || 500}</b>
-            </p>
-            <p>
-              <ShieldCheck />
-              Allergens<b>{profile?.allergens.join(", ") || "None"}</b>
-            </p>
-          </section>
-        </aside>
-      </main>
-      <dialog ref={dialog} onClose={() => setModal("")}>
-        <button
-          className="close"
-          aria-label="Close"
-          onClick={() => setModal("")}
-        >
-          <X />
-        </button>
-        {modal === "Cart" ? basket : <h2>{modal}</h2>}
-        {modal === "Preferences" && profile && (
-          <form
-            className="edit"
-            onSubmit={(e) => {
-              e.preventDefault();
-              save(e.currentTarget);
-            }}
-          >
-            <label>
-              City
-              <select name="city" defaultValue={profile.city}>
-                {[
-                  "Bengaluru",
-                  "Mumbai",
-                  "Delhi",
-                  "Hyderabad",
-                  "Chennai",
-                  "Pune",
-                ].map((c) => (
-                  <option key={c}>{c}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Delivery address
-              <input
-                name="address"
-                defaultValue={profile.address || ""}
-                placeholder="Optional"
-              />
-            </label>
-            <label>
-              Diet
-              <select name="diet" defaultValue={profile.diet}>
-                {Object.entries(diets).map(([key, name]) => (
-                  <option key={key} value={key}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Budget (₹)
-              <input
-                required
-                min="1"
-                type="number"
-                name="budget"
-                defaultValue={profile.budget}
-              />
-            </label>
-            <label>
-              Allergens
-              <input
-                name="allergens"
-                placeholder="e.g. peanut, dairy"
-                defaultValue={profile.allergens.join(", ")}
-              />
-            </label>
-            <button className="primary">Save preferences</button>
-          </form>
-        )}
-        {modal === "My orders" &&
-          (orders.length ? (
-            orders.map((o) => (
-              <div key={o.order_id} className="order">
-                <b>
-                  #{o.order_id} · ₹{o.total} · {o.status.replaceAll("_", " ")}
-                </b>
-                <p>
-                  {o.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")}
-                </p>
-                <button onClick={() => send(`track ${o.order_id}`)}>
-                  Track order
-                </button>
-                {o.can_cancel && (
-                  <button onClick={() => send(`cancel ${o.order_id}`)}>
-                    Cancel order
-                  </button>
-                )}
-              </div>
-            ))
-          ) : (
-            <p>No orders yet.</p>
-          ))}
-        {error && <p role="alert">{error}</p>}
-      </dialog>
+              {drawer && basket}
+              {error && <p role="alert">{error}</p>}
+            </dialog>
+          </main>
+        </>
+      )}
     </>
   );
 }

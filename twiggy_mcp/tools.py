@@ -71,6 +71,8 @@ def register_tools(server: MCPServer, transport: httpx2.ASGITransport) -> None:
 
         Use q for a dish or restaurant name. max_price is rupees per dish, max_eta
         is minutes, min_rating is the restaurant rating. Allergens are exclusions.
+        Use dairy, peanut, tree_nut, egg, soy, gluten and shellfish as written.
+        Do not expand an allergen into ingredients or omit an unknown exclusion.
         Profile limits always apply. Use get_menu for the full eligible menu.
         """
         filters = {

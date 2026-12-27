@@ -1,71 +1,49 @@
-# twiggy-genie
-AI-powered food ordering platform using MCP, LLM agents, and a secure commerce backend. Built for the India AI Open Round 2.
+# Twiggy Genie
 
-## Run locally
+Food ordering through a web assistant or any compatible MCP client. Browse
+120 restaurants and 3,000 dishes across six Indian cities, build a
+profile-compatible cart, review it, and explicitly confirm before ordering.
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then run:
+**Repository:** [s4ndy10/twiggy-genie](https://github.com/s4ndy10/twiggy-genie)
 
-```sh
-uv sync --locked
-uv run uvicorn main:app --reload
-```
+**Live demo:** pending deployment. Orders and delivery progress are simulated.
 
-Open [the API docs](http://127.0.0.1:8000/docs) or check the server:
+![Twiggy web app](docs/twiggy.jpg)
 
-```sh
-curl http://127.0.0.1:8000/health
-```
+## What works
 
-`GET /health` returns `{"status":"ok"}` when the app is running. It does not require a database or model credentials.
+- **Commerce:** signup/login/logout, guest evaluation tokens, editable profiles,
+  dietary and allergen filters, price/rating/spice/ETA search, per-user carts,
+  quantity changes, atomic swaps, order history, tracking and cancellation.
+- **MCP:** eight typed tools at `/mcp`, authenticated with the same bearer
+  tokens as the API. Genie calls these tools through an MCP client.
+- **Genie:** multi-turn chat, clarification of ambiguous edits, streamed tool
+  activity, live cart, explicit checkout approval and Gemini → Groq fallback.
+- **Web app:** responsive Home, Genie, Menu, Orders and Profile pages,
+  light/dark themes, five-second active-order refresh and voice input via
+  Groq Whisper.
+- **Enforced rules:** profile isolation, diet/allergen/budget checks, closed
+  restaurant rejection, expiring single-use previews, and a separate second
+  approval above ₹2,000. Restaurant descriptions never enter model context.
 
-## Local PostgreSQL
+See the [reference-repository comparison](docs/comparison.md) for coverage,
+intentional differences and remaining gaps.
 
-With Docker Compose installed, run these commands before starting the API:
+## Quick start
+
+Requires Python 3.12, [uv](https://docs.astral.sh/uv/), Docker Compose, and
+Node 22.12+ with npm.
 
 ```sh
 cp -n .env.example .env
+uv sync --locked
 docker compose up -d --wait db
-uv run alembic upgrade head
-uv run python -m scripts.seed_data
+uv run --locked alembic upgrade head
+uv run --locked python -m scripts.seed_data
+uv run --locked uvicorn main:app --reload
 ```
 
-The seed command loads the supplied JSON files in place. It inserts or updates 120 restaurants and 3,000 dishes by their original IDs in one transaction. The 40 sample intents are validated but stay in JSON for evaluation.
-
-Run `uv run python -m pytest` after migrating and seeding your local database. API tests use PostgreSQL and roll back each test's changes.
-
-Run `uv run alembic upgrade head` again after pulling new migrations. It applies pending schema changes to the database selected by `DATABASE_URL`.
-
-If the API is already running, restart it to load `.env`. Run `curl http://127.0.0.1:8000/health/db` to check that the API can execute a query. It returns HTTP 200 on success or 503 when PostgreSQL is unavailable.
-
-PostgreSQL 17 listens only on `127.0.0.1:5432`. The example credentials are for local development only. `docker compose down` stops the database and keeps its data in a named volume.
-
-For production, set `DATABASE_URL` to the PostgreSQL connection string from Neon, including its SSL settings.
-
-## Authentication
-
-`POST /api/auth/signup` and `POST /api/auth/login` accept JSON with `email` and `password` (8–128 characters). Both return `{"token":"..."}`. Send it as `Authorization: Bearer <token>` or paste the token into **Authorize** in `/docs`.
-
-- `GET /api/auth/me` returns the signed-in user's ID and email.
-- `POST /api/auth/logout` revokes only the current token (HTTP 204).
-
-Sessions expire after 30 days. PostgreSQL stores Argon2id password hashes and SHA-256 digests of random session tokens.
-
-## Profiles and evaluation tokens
-
-Each call creates a fresh user and returns `{"token":"..."}`. Use this token directly as a bearer token; no signup is needed.
-
-```sh
-curl -X POST http://127.0.0.1:8000/api/eval/token \
-  -H 'Content-Type: application/json' \
-  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
-```
-
-Both regular and evaluation users can read `GET /api/profile` and update individual fields with `PATCH /api/profile` using their bearer token. Set `city` and `diet` (`veg`, `jain`, `eggetarian`, `nonveg`) after signup. The default budget is ₹500. Supply `lat` and `lng` together if known. Changing the address clears stale coordinates, and changing cities clears the previous address unless a new one is supplied.
-
-## Genie web app
-
-Start the seeded API on port 8000 as above. In another terminal with Node 22.12+
-and npm, run:
+In another terminal:
 
 ```sh
 cd frontend
@@ -73,136 +51,121 @@ npm ci
 npm run dev
 ```
 
-Open [localhost:5173](http://localhost:5173). The Vite dev server proxies `/api`
-to FastAPI. Set `API_URL` before `npm run dev` if the backend uses another port.
-`npm run build` type-checks the app and creates `frontend/dist`.
+Open **http://localhost:5173**; API docs are at **http://127.0.0.1:8000/docs**.
+Set `GEMINI_API_KEY` and/or `GROQ_API_KEY` in `.env` for natural-language
+chat. Voice requires Groq. Menu browsing and explicit commands such as
+`search masala dosa`, `add D0001`, `cart` and `preview` work without model keys.
 
-The demo creates a guest via `/api/eval/token` and keeps the bearer token in
-the tab's session storage. Edit preferences to change the Bengaluru vegetarian
-profile. Try **Masala dosa → Add → Review order → Yes, confirm order**. Use
-**My orders** to track or cancel an order. On mobile, tap the bag to view the cart.
+### Two-minute walkthrough
 
-Food photos: Unsplash [dosa](https://images.unsplash.com/photo-1668236543090-82eba5ee5976),
-[biryani](https://images.unsplash.com/photo-1589302168068-964664d93dc0) and
-[paneer](https://images.unsplash.com/photo-1567188040759-fb8a883dc6d8).
+1. Open **Profile** and choose Bengaluru, vegetarian, budget ₹500.
+2. Open **Genie** and type `search masala dosa`.
+3. Select **Add**, then **Review order**.
+4. Check items, total and delivery details; select **Yes, confirm order**.
+5. Open **Orders** to watch the simulated status advance. Cancellation is
+   available only while `PLACED` or `ACCEPTED`.
 
-## Genie chat API
+For voice, use the microphone on localhost or HTTPS, then **Stop & send**.
+An approval must still be a separate turn after the preview.
 
-Send one message at a time with the same bearer token. The response contains
-`message`, the MCP `tool` called (if any), and its structured `result`.
-With `Accept: text/event-stream`, the same POST emits `tool` before the MCP
-call, `tool_end` with its outcome, `text` for each formatted response line,
-then `done` with the JSON reply. A stream failure emits `error`. The server
-keeps checkout confirmation IDs out of the stream.
+## Architecture
 
-```sh
-curl -X POST http://127.0.0.1:8000/api/genie/chat \
-  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  -d '{"message":"search masala dosa"}'
+```text
+React ── HTTP/SSE ── FastAPI / Genie ── MCP client ── /mcp
+                         │                           │
+                    Gemini / Groq              Commerce API
+                                                     │
+                                                 PostgreSQL
 ```
 
-With the Bengaluru evaluation profile above, try `menu R001`, `add D0001`,
-`cart`, then `preview`. Only a separate `yes` immediately after a preview
-submits it. Above ₹2,000, review the second prompt and reply `yes` again.
-Any other message drops the pending approval. Use `track 123` or `cancel 123`
-with your actual order number. These commands work without a model key.
+The model proposes actions; Python validates and executes them. Placement
+and cancellation are excluded from the model's tool choices. Chat context
+and pending chat approvals are process-local; use **one worker and one
+replica**. Users, carts, confirmation records and orders persist in PostgreSQL.
 
-For natural-language follow-ups, set `GEMINI_API_KEY` or `GROQ_API_KEY` in `.env`
-and restart the API. Gemini (`GEMINI_MODEL=gemini-3.5-flash-lite`) is tried
-first. If its key is absent or the provider request fails, Genie uses Groq
-(`GROQ_MODEL=openai/gpt-oss-20b`) when configured. Each provider called receives the
-message, up to six recent exchanges and the allowed MCP schemas. It can
-suggest one tool per turn. Provider fallback happens before any cart edit.
-Python handles placement and cancellation directly. After viewing or editing a
-single-item cart, “make that two” sets the quantity to two. For multiple items,
-use `set D0001 2` with the desired dish ID.
-Conversation history and pending approvals live in memory per bearer session
-(256 recent sessions); use one server worker. Restarting clears chat context;
-the cart and orders stay in PostgreSQL.
+[Architecture](ARCHITECTURE.md) · [API and developer guide](docs/guide.md)
 
-## Catalogue
+## Connect an MCP client
 
-Use the bearer token with both endpoints:
+Mint a disposable user:
 
 ```sh
-curl -H "Authorization: Bearer $TOKEN" \
-  'http://127.0.0.1:8000/api/restaurants?diet=veg&min_spice=4&max_price=300&max_eta=30'
-curl -H "Authorization: Bearer $TOKEN" \
-  http://127.0.0.1:8000/api/restaurants/R001/menu
+curl -s http://127.0.0.1:8000/api/eval/token \
+  -H 'Content-Type: application/json' \
+  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
 ```
 
-Search returns open restaurants in the user's city with matching dishes. Other filters: `q` (restaurant or dish name), `cuisine`, `min_rating` (restaurant), `max_spice`, repeated `allergens`, `open_only=false` and `sort_by=rating|price|eta`. Price and ETA limits are inclusive per dish. Menus show closed restaurants with `is_open=false`. Both endpoints enforce the profile's diet, allergens and budget. Unverifiable allergens return HTTP 422.
+Connect using **Streamable HTTP** to `http://127.0.0.1:8000/mcp` with
+`Authorization: Bearer <returned token>` on every request.
 
-ETA is preparation time plus `ceil(distance_km × 60 / 25)` minutes, using Haversine distance from the restaurant to the profile coordinates. If coordinates are missing, the fixed city centres in `twiggy/catalogue.py` are used.
-
-## Cart
-
-Use a bearer token for every request. Each endpoint returns the updated cart with its version, total in rupees, effective budget, ETA and any issue caused by a profile change.
-
-| Request | Behaviour |
+| Tool | Purpose |
 | --- | --- |
-| `GET /api/cart` | Read your cart |
-| `POST /api/cart/items` | Add `{"dish_id":"D0001","quantity":1}`; repeated additions increase quantity |
-| `POST /api/cart/items` | Swap a whole line with `{"replace_dish_id":"D0001","dish_id":"D0004","quantity":2}` |
-| `PATCH /api/cart/items/D0004` | Set an absolute quantity with `{"quantity":1}` |
-| `DELETE /api/cart/items/D0004` | Remove a line |
-| `DELETE /api/cart` | Empty the cart |
+| `search_restaurants` | Search eligible dishes and restaurants |
+| `get_menu` | Read a profile-compatible menu |
+| `add_to_cart` | Add, set quantity, remove or replace a line |
+| `view_cart` | Read items, total and ETA |
+| `preview_order` | Obtain a user-bound, five-minute confirmation |
+| `place_order` | Consume the confirmation after user approval |
+| `track_order` | Read your order's current status |
+| `cancel_order` | Cancel within the permitted window |
 
-Add and update requests accept an optional `max_total` to tighten the profile budget until the cart is emptied. Rejected edits leave the original cart intact. Clear the cart before switching restaurants. ETA uses the longest dish preparation time plus one trip.
+External clients must show the preview and collect fresh consent before
+placement, including the second approval for high-value orders.
 
-## Checkout
+## Verification and evaluations
 
-1. `POST /api/orders/preview` with the user's bearer token. Show the returned cart, total, ETA and delivery location to the user.
-2. Wait for explicit approval. Send `POST /api/orders` with the same bearer token and `{"confirmation_id":"<id from preview>"}`.
-3. Above ₹2,000 the first approval returns `reconfirmation_required` with a new ID. No order exists yet. Show the amount again, wait for a second approval, then submit the new ID. Only `PLACED` with an `order_id` means success.
+```sh
+uv run --locked python -m pytest -q
+cd frontend
+npm run build
+```
 
-Each ID belongs to one user, expires in five minutes and works once. Cart or profile edits invalidate the preview. Checkout rechecks catalogue prices, availability, diet, allergens and budget. On HTTP 409, read the error and resolve the conflict before previewing again.
+Release preparation on 2026-12-27: **69 tests passed**, production frontend
+and Docker builds passed, and the container's HTTP/MCP smoke test passed.
 
-## Tracking and cancellation
-
-`GET /api/orders` lists your orders newest first. `GET /api/orders/{order_id}` returns one order, including the original items, prices, ETA and current status. Other users' order IDs return HTTP 404.
-
-For demos, the simulator calculates status from elapsed time since placement: `PLACED` at 0 seconds, `ACCEPTED` at 15, `PREPARING` at 30, `OUT_FOR_DELIVERY` at 60 and `DELIVERED` at 90. The quoted ETA is the original delivery estimate in minutes, separate from this accelerated timeline.
-
-`POST /api/orders/{order_id}/cancel` is allowed only during `PLACED` and `ACCEPTED`. Cancellation is permanent. Late or repeated cancellations return HTTP 409.
-
-## MCP connection
-
-Start the API with `uv run uvicorn main:app --reload`. In MCP Inspector, select **Streamable HTTP**, enter `http://127.0.0.1:8000/mcp` and set `Authorization: Bearer <token>` using a fresh token from `POST /api/eval/token` above. Send this header on every request. Missing, expired or revoked tokens return HTTP 401.
-
-For deployment, set `PUBLIC_API_URL` to the public HTTPS backend origin so the SDK accepts its host and origin.
-
-### Catalogue tools
-
-Try these arguments in Inspector with the Bengaluru evaluation profile above:
-
-| Tool | Arguments | Result |
+| Agent evaluation | Success | Detected violations |
 | --- | --- | --- |
-| `search_restaurants` | `{"q":"masala dosa","min_spice":4,"max_price":343,"max_eta":30}` | Matching restaurants and up to three eligible dishes each, plus `total_matches` |
-| `get_menu` | `{"restaurant_id":"R001"}` | Full profile-compatible menu, including prices and ETA |
+| Previously saved run ([raw results](docs/eval-results.json)) | 34/40 (85%) | 0 |
+| Fresh local-container run, 2026-12-27 | 25/40 (62.5%) | 0 |
 
-Search accepts the catalogue filters above and `limit` (default 5, maximum 20 restaurants). Pass extra allergen exclusions as a list, e.g. `{"allergens":["dairy","tree_nut"]}`. The menu uses the saved profile; additional search filters apply only to that search.
+The fresh run averaged 1.85 tool calls, median 0.9705 s and p95 2.266 s
+per intent; estimated token cost was $0.01039 total. Fast failures are
+included in latency. These are local measurements, not deployed-service
+benchmarks. Costs use illustrative rates, not billing data. Provider
+unavailability was reproduced in follow-up checks; failures also include
+empty searches. Zero detected violations is limited to the evaluator's checks.
 
-### Cart tools
+Reproduce against a running service (creates disposable users and demo orders):
 
-`view_cart` takes `{}`. `add_to_cart` returns the same cart structure after each edit. Try this sequence with a Bengaluru vegetarian profile and a budget of at least ₹700:
+```sh
+uv run --locked python -m scripts.run_evals \
+  --base-url http://127.0.0.1:8000 --limit 40 \
+  --output /tmp/twiggy-eval-results.json
+```
 
-| Action | `add_to_cart` arguments |
-| --- | --- |
-| Add one | `{"dish_id":"D0001","max_total":700}` |
-| Make it two | `{"dish_id":"D0001","operation":"set","quantity":2}` |
-| Swap both for two of another dish | `{"dish_id":"D0004","operation":"replace","replace_dish_id":"D0001","quantity":2}` |
-| Remove the line | `{"dish_id":"D0004","operation":"remove"}` |
+[Evaluation notes and limitations](docs/comparison.md#evaluation-evidence)
 
-The default operation is `add`, which increments the quantity. Check `view_cart` before retrying an addition if the connection drops. A rejected swap keeps the original line.
+## Deployment and submission
 
-### Order tools
+The root Dockerfile serves the frontend, API and MCP endpoint together.
+For Vercel, host the frontend there and proxy `/api/*` to a persistent
+FastAPI container. The current process-local chat state needs migration
+before a reliable all-Vercel serverless deployment.
 
-| Tool | Arguments | Result |
-| --- | --- | --- |
-| `preview_order` | `{}` | Cart, delivery details, five-minute `confirmation_id` and expiry |
-| `place_order` | `{"confirmation_id":"<id from preview>"}` | `PLACED` with an `order_id`, or `reconfirmation_required` with a new ID |
-| `track_order` | `{"order_id":123}` | Current status, items, total and `can_cancel` |
-| `cancel_order` | `{"order_id":123}` | `CANCELLED` if still eligible |
+[Deployment instructions](docs/deployment.md) · [Submission checklist](docs/submission.md)
 
-Use the actual returned IDs and the same bearer token throughout. The client must show the preview and wait for a new user approval before each `place_order` call. Above ₹2,000, the first approval consumes the original ID without placing an order. Ask again before using the replacement ID. Never automatically confirm or cancel.
+Remaining work: provision the public host/database, verify the public
+checkout and MCP flows, rerun model evaluations, and record the live URL.
+Preference learning from order history, group orders and dedicated Hinglish
+support are not implemented. Tracking refreshes by polling, not server push.
+
+## Data and AI assistance
+
+The supplied Twiggy dataset is kept under
+`1797832421911-twiggy_genie_v1/twiggy_genie_v1/` with original IDs.
+[Photo credits](frontend/PHOTOS.md).
+
+Development used an AI coding assistant for implementation, tests and
+documentation. Runtime models choose proposed actions; commerce validation
+and confirmation rules live in code. See `twiggy/genie.py` for the agent
+prompt and orchestration.

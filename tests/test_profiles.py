@@ -46,6 +46,26 @@ def test_competition_profiles(client):
         assert stored["budget"] == profile.get("budget", 500)
 
 
+def test_dairy_ingredient_names_share_the_catalogue_exclusion(client):
+    headers = create_user(client, {**PROFILE, "city": "Bengaluru"})
+    response = client.get(
+        "/api/restaurants",
+        headers=headers,
+        params={"allergens": ["milk", "butter", "paneer", "ghee", "cream", "whey"]},
+    )
+    assert response.status_code == 200
+    dishes = [d for menu in response.json() for d in menu["dishes"]]
+    assert dishes and all("dairy" not in d["allergens"] for d in dishes)
+    assert (
+        client.get(
+            "/api/restaurants",
+            headers=headers,
+            params={"allergens": ["ghee", "sesame"]},
+        ).status_code
+        == 422
+    )
+
+
 def test_signup_profile_and_location_changes(client):
     signup = client.post(
         "/api/auth/signup",

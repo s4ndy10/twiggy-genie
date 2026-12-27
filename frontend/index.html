@@ -3,8 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Twiggy Genie · Food assistant</title>
-    <link rel="icon" href="/genie.svg" />
+    <title>Twiggy · Food ordering with Genie</title>
+    <link rel="icon" href="/mark.svg" />
+    <script>
+      document.documentElement.dataset.theme =
+        localStorage.getItem("theme") || "dark";
+    </script>
   </head>
   <body style="margin: 0">
     <div id="root"></div>

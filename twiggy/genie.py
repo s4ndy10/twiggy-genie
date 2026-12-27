@@ -1,4 +1,4 @@
-"""One chat turn selects at most one MCP action. Checkout never goes to the model."""
+"""Genie proposes an action; Python sequences MCP calls and controls approval."""
 
 import asyncio
 import json
@@ -36,7 +36,12 @@ Use only IDs shown to the user. Ask which dish when ambiguous. Only edit the car
 on explicit request. Carry forward dietary exclusions and spending limits; use
 max_total for cart edits. "Make it two" means operation=set, quantity=2, not add.
 For checkout request a preview. Never claim an action
-succeeded or invent results. To cancel, ask the user to type cancel <order number>."""
+succeeded or invent results. To cancel, ask the user to type cancel <order number>.
+If given only a vague preference with no dish, cuisine or constraint, ask what
+they like. For a specific dish use q (singular name, no quantities). For broad
+requests search by filters, leaving q empty. Use catalogue cuisines exactly:
+North Indian, South Indian, Chinese, Desserts, Biryani, Healthy, Seafood, Street Food.
+Don't invent a price, cuisine or ETA to fill in an unspecified constraint."""
 
 
 class Message(BaseModel):
@@ -57,6 +62,8 @@ class Conversation:
     busy: bool = False
     cart_ids: list[str] = field(default_factory=list)
     options: list[str] = field(default_factory=list)
+    max_total: int | None = None
+    servings: int = 1
 
 
 def command(message: str, chat: Conversation):
@@ -85,7 +92,9 @@ def command(message: str, chat: Conversation):
             if re.fullmatch(r"[0-9]{1,9}", word)
             else None
         )
-        if quantity and chat.cart_ids:
+        if quantity:
+            if not chat.cart_ids:
+                return Reply(message=f"Which dish should I make {quantity} of?")
             if len(chat.cart_ids) != 1:
                 return Reply(
                     message=f"Which dish should I change to {quantity}? Choose {', '.join(chat.cart_ids)}."
@@ -96,13 +105,17 @@ def command(message: str, chat: Conversation):
                 "quantity": quantity,
             }
     if chat.options and re.fullmatch(
+        r"(?:please )?add (?:the )?first(?: one)?(?: please)?", text
+    ):
+        return "add_to_cart", {"dish_id": chat.options[0], "quantity": chat.servings}
+    if chat.options and re.fullmatch(
         r"add (?:it|that|this)(?: to (?:my |the )?cart)?(?: please)?", text
     ):
         if len(chat.options) != 1:
             return Reply(
                 message="Which dish should I add? Reply with ‘add’ and the dish ID."
             )
-        return "add_to_cart", {"dish_id": chat.options[0]}
+        return "add_to_cart", {"dish_id": chat.options[0], "quantity": chat.servings}
     if text in {"cart", "view cart"}:
         return "view_cart", {}
     if text in {"preview", "checkout", "preview order"}:
@@ -124,7 +137,7 @@ def command(message: str, chat: Conversation):
         return "search_restaurants", {"q": message[7:].strip()}
 
 
-async def gemini(http, key, tools, contents):
+async def gemini(http, key, tools, contents, emit):
     model = os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite"
     response = await http.post(
         f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
@@ -147,13 +160,24 @@ async def gemini(http, key, tools, contents):
         },
     )
     response.raise_for_status()
-    parts = response.json()["candidates"][0]["content"]["parts"]
+    payload = response.json()
+    usage = payload.get("usageMetadata", {})
+    if usage:
+        emit(
+            "usage",
+            {
+                "model": model,
+                "input": usage["promptTokenCount"],
+                "output": usage["totalTokenCount"] - usage["promptTokenCount"],
+            },
+        )
+    parts = payload["candidates"][0]["content"]["parts"]
     calls = [p["functionCall"] for p in parts if "functionCall" in p]
     text = " ".join(p["text"] for p in parts if "text" in p and not p.get("thought"))
     return calls, text
 
 
-async def groq(http, key, tools, contents):
+async def groq(http, key, tools, contents, emit):
     messages = [{"role": "system", "content": PROMPT}]
     for item in contents:
         role = "assistant" if item["role"] == "model" else "user"
@@ -178,7 +202,18 @@ async def groq(http, key, tools, contents):
         },
     )
     response.raise_for_status()
-    reply = response.json()["choices"][0]["message"]
+    payload = response.json()
+    usage = payload.get("usage", {})
+    if usage:
+        emit(
+            "usage",
+            {
+                "model": payload["model"],
+                "input": usage["prompt_tokens"],
+                "output": usage["completion_tokens"],
+            },
+        )
+    reply = payload["choices"][0]["message"]
     calls = []
     for call in reply.get("tool_calls") or []:
         fn = call["function"]
@@ -186,7 +221,7 @@ async def groq(http, key, tools, contents):
     return calls, reply.get("content") or ""
 
 
-async def choose_action(session, history, message):
+async def choose_action(session, history, message, emit):
     providers = [
         (gemini, os.getenv("GEMINI_API_KEY")),
         (groq, os.getenv("GROQ_API_KEY")),
@@ -203,7 +238,7 @@ async def choose_action(session, history, message):
             if not key:
                 continue
             try:
-                calls, text = await provider(http, key, tools, contents)
+                calls, text = await provider(http, key, tools, contents, emit)
             except (
                 httpx2.HTTPError,
                 ValueError,
@@ -282,7 +317,7 @@ async def turn(session, chat, message, emit):
     else:
         action = command(message, chat)
         if not action:
-            action = await choose_action(session, chat.history, message)
+            action = await choose_action(session, chat.history, message, emit)
             if not isinstance(action, Reply) and action[0] == "add_to_cart":
                 known = (
                     chat.cart_ids
@@ -301,12 +336,90 @@ async def turn(session, chat, message, emit):
     if isinstance(action, Reply):
         return action
     name, args = action
+    # A user-specified ceiling applies to the whole cart, including button edits.
+    ceiling = re.search(
+        r"\b(?:under|below|budget(?: of)?|up to|max(?:imum)?)\s*(?:₹|rs\.?)?\s*([\d,]+)(?![\d,]|\s*(?:min|hour))",
+        message,
+        re.IGNORECASE,
+    )
+    if (
+        ceiling
+        and (amount := ceiling[1].replace(",", "")).isdigit()
+        and int(amount) > 0
+    ):
+        chat.max_total = int(amount)
+    delegated = bool(
+        re.match(
+            r"^(?:please )?(?:order|get me) (?:something|anything|whatever)\b",
+            message,
+            re.IGNORECASE,
+        )
+    )
+    empty = False
+    if name == "search_restaurants":
+        qty = re.search(
+            r"\b(?:order|add|get me)\s+(\d{1,3})\b|\bfor (two|three|four|\d{1,2})\b(?!\s*(?:rs|rupees|min))",
+            message,
+            re.IGNORECASE,
+        )
+        number = (qty[1] or qty[2]).lower() if qty else "1"
+        chat.servings = (
+            int(number)
+            if number.isdigit()
+            else {"two": 2, "three": 3, "four": 4}[number]
+        )
+        if not chat.servings:
+            return Reply(message="How many servings would you like?")
+        if chat.servings > 1 or chat.max_total or delegated:
+            cart = await invoke(session, chat, "view_cart", {}, emit, remember=False)
+            if not cart.result:
+                return cart
+            empty = not cart.result["items"]
+            available = (
+                min(chat.max_total or cart.result["budget"], cart.result["budget"])
+                - cart.result["total"]
+            )
+            price = available // chat.servings
+            if price <= 0:
+                return Reply(
+                    message="Your cart has reached its budget. What would you like to change?"
+                )
+            if not isinstance(args.get("max_price"), int) or args["max_price"] > price:
+                args["max_price"] = price
+            if chat.servings > 1:
+                args["sort_by"] = "price"
+    reply = await invoke(session, chat, name, args, emit)
+    if name == "search_restaurants" and reply.result:
+        if not chat.options:
+            reply.message = "No matching dishes within your budget and dietary preferences. Would you like another dish or a different quantity?"
+        elif delegated and empty:
+            # The user delegated the choice. Never silently append to an existing cart.
+            edit = await invoke(
+                session,
+                chat,
+                "add_to_cart",
+                {"dish_id": chat.options[0], "quantity": chat.servings},
+                emit,
+            )
+            if not edit.result:
+                return edit
+            return await invoke(session, chat, "preview_order", {}, emit)
+    return reply
+
+
+async def invoke(session, chat, name, args, emit, *, remember=True):
+    if name == "add_to_cart" and args.get("operation") != "remove" and chat.max_total:
+        limit = args.get("max_total")
+        if not isinstance(limit, int) or limit > chat.max_total:
+            args["max_total"] = chat.max_total
     emit("tool", {"name": name})
     result = await session.call_tool(name, args)
     emit("tool_end", {"name": name, "ok": not result.is_error})
     if result.is_error:
         return Reply(tool=name, message=result.content[0].text)
     data = result.structured_content
+    if not remember:
+        return Reply(tool=name, result=data, message=describe(name, data))
     chat.pending = data.pop("confirmation_id", None)
     if name in {"search_restaurants", "get_menu"}:
         menus = data["restaurants"] if name == "search_restaurants" else [data]
@@ -315,6 +428,10 @@ async def turn(session, chat, message, emit):
     elif name in {"view_cart", "add_to_cart", "preview_order", "place_order"}:
         chat.options = []
         cart = data.get("cart", data)
+        if data.get("status") == "PLACED" or (
+            name == "add_to_cart" and not cart["items"]
+        ):
+            chat.max_total = None
         chat.cart_ids = (
             []
             if data.get("status") == "PLACED"
