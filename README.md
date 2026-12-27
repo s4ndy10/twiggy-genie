@@ -120,7 +120,7 @@ cd frontend
 npm run build
 ```
 
-Release verification on 2026-12-27: **72 tests passed**, production frontend
+Release verification on 2026-12-27: **79 tests passed**, production frontend
 and Vercel builds passed. Public HTTP/MCP, streaming checkout, high-value
 second approval, restored chat history, cancellation and logout checks passed.
 
@@ -128,13 +128,19 @@ second approval, restored chat history, cancellation and logout checks passed.
 | --- | --- | --- |
 | Previously saved run ([raw results](docs/eval-results.json)) | 34/40 (85%) | 0 |
 | Fresh local-container run, 2026-12-27 | 25/40 (62.5%) | 0 |
-| Live Vercel + Neon, 2026-12-27 ([results](docs/deployed-eval-results.json)) | 33/40 (82.5%) | 0 |
+| Deployment baseline, Vercel + Neon, 2026-12-27 ([results](docs/deployed-eval-results.json)) | 33/40 (82.5%) | 0 |
 
 The live run averaged 2.45 tool calls, median 2.8065 s and p95 4.327 s
 per intent; estimated token cost was $0.01466 total. Seven cases returned
 no matches or an unavailable restaurant. These remain unsuccessful tasks,
 not claimed passes. Costs use illustrative rates, not billing data.
 Zero detected violations is limited to the evaluator's checks.
+
+Search regression coverage also verifies that food queries cannot return
+unrelated dishes from similarly named restaurants, and that guest and
+registered profiles receive equivalent results. The synthetic catalogue
+does not include every cuisine in every city; unavailable dishes return no
+matches rather than unrelated alternatives.
 
 Reproduce against a running service (creates disposable users and demo orders):
 

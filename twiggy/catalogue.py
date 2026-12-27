@@ -8,7 +8,7 @@ from sqlalchemy.orm import selectinload
 
 from twiggy.auth import CurrentUser, Database
 from twiggy.guardrails import check_allergens, diet_allows, require_profile
-from twiggy.models import Restaurant, User
+from twiggy.models import Dish, Restaurant, User
 from twiggy.profiles import Allergens, Diet, normalize_allergens
 
 router = APIRouter(prefix="/api/restaurants", tags=["Catalogue"])
@@ -82,13 +82,15 @@ class Menu(BaseModel):
     dishes: list[MenuItem]
 
 
-def matching_menu(restaurant: Restaurant, user: User, filters: Filters) -> Menu:
+def matching_menu(
+    restaurant: Restaurant, user: User, filters: Filters, *, dish_query: bool = False
+) -> Menu:
     travel = travel_minutes(user, restaurant)
     excluded = set(user.allergens) | set(filters.allergens)
     check_allergens(excluded)
     budget = min(user.budget, filters.max_price or user.budget)
     query = filters.q.casefold()
-    restaurant_matches = query in restaurant.name.casefold()
+    restaurant_matches = not dish_query and query in restaurant.name.casefold()
     items = []
     for dish in restaurant.dishes:
         eta = dish.prep_minutes + travel
@@ -153,9 +155,16 @@ def search_restaurants(
         query = query.where(Restaurant.is_open)
     if filters.cuisine:
         query = query.where(Restaurant.cuisine.ilike(filters.cuisine))
+    # A known dish term must not match unrelated food merely because a
+    # restaurant is named "Biryani Express" or "Dosa Corner". Resolve against
+    # the whole catalogue before city/diet/budget filtering, so unavailable
+    # dishes produce no matches rather than silently changing the request.
+    dish_query = bool(filters.q) and db.scalar(
+        select(Dish.id).where(Dish.name.icontains(filters.q, autoescape=True)).limit(1)
+    ) is not None
     results = []
     for restaurant in db.scalars(query):
-        menu = matching_menu(restaurant, user, filters)
+        menu = matching_menu(restaurant, user, filters, dish_query=dish_query)
         if menu.dishes:
             results.append(menu)
     results.sort(

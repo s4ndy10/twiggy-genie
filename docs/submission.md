@@ -35,7 +35,7 @@ been completed.
 
 ## Release status
 
-- [x] 72 local tests pass; frontend and Vercel builds pass.
+- [x] 79 local tests pass; frontend and Vercel builds pass.
 - [x] Release-container HTTP/MCP smoke test passes.
 - [x] Fresh 40-intent evaluation completed; misses disclosed.
 - [x] Public backend, PostgreSQL and frontend deployed.

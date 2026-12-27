@@ -394,7 +394,15 @@ async def turn(session, chat, message, emit):
     reply = await invoke(session, chat, name, args, emit)
     if name == "search_restaurants" and reply.result:
         if not chat.options:
-            reply.message = "No matching dishes within your budget and dietary preferences. Would you like another dish or a different quantity?"
+            subject = (
+                f"dishes matching “{args['q']}”"
+                if args.get("q")
+                else "matching dishes"
+            )
+            reply.message = (
+                f"No {subject} in your selected city within your budget and "
+                "dietary preferences. Would you like to search for another dish?"
+            )
         elif delegated and empty:
             # The user delegated the choice. Never silently append to an existing cart.
             edit = await invoke(

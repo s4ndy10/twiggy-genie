@@ -2,6 +2,7 @@
   "date": "2026-12-27",
   "base_url": "https://twiggy-genie-pi-navy.vercel.app",
   "environment": "Vercel production / Neon PostgreSQL",
+  "revision": "3ba8da3",
   "summary": {
     "intents": 40,
     "successes": 33,

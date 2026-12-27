@@ -37,6 +37,68 @@ def test_filtered_search(client, shopper):
             assert dish["eta_minutes"] <= 30
 
 
+def test_missing_dish_does_not_expand_to_restaurant_name(client, shopper):
+    headers = shopper(diet="veg", budget=500)
+    response = client.get(
+        "/api/restaurants", headers=headers, params={"q": "Biryani"}
+    )
+    assert response.status_code == 200
+    # Bengaluru has no biryani dishes, but does have a dessert restaurant
+    # named Biryani Express 31. It is not a relevant food recommendation.
+    assert response.json() == []
+    named = client.get(
+        "/api/restaurants", headers=headers, params={"q": "Biryani Express 31"}
+    ).json()
+    assert [r["id"] for r in named] == ["R031"]
+    assert named[0]["cuisine"] == "Desserts" and named[0]["dishes"]
+
+
+@pytest.mark.parametrize(
+    "city,term", [("Mumbai", "biryani"), ("Bengaluru", "dosa"), ("Hyderabad", "biryani")]
+)
+def test_food_search_returns_only_matching_dishes(client, shopper, city, term):
+    response = client.get(
+        "/api/restaurants",
+        headers=shopper(city=city, diet="veg"),
+        params={"q": term, "max_price": 300},
+    )
+    assert response.status_code == 200
+    dishes = [d for r in response.json() for d in r["dishes"]]
+    assert dishes
+    assert all(
+        term in d["name"].casefold() and d["price"] <= 300 and d["veg_type"] == "veg"
+        for d in dishes
+    )
+
+
+def test_food_search_does_not_fall_back_when_budget_excludes_it(client, shopper):
+    response = client.get(
+        "/api/restaurants",
+        headers=shopper(city="Mumbai", diet="veg", budget=100),
+        params={"q": "biryani"},
+    )
+    assert response.status_code == 200 and response.json() == []
+
+
+def test_guest_and_account_search_share_profile_rules(client, shopper):
+    guest = shopper(city="Mumbai", diet="veg", budget=300)
+    token = client.post(
+        "/api/auth/signup",
+        json={"email": "search-parity@example.com", "password": "test-password-123"},
+    ).json()["token"]
+    account = {"Authorization": f"Bearer {token}"}
+    assert client.patch(
+        "/api/profile",
+        headers=account,
+        json={"city": "Mumbai", "diet": "veg", "budget": 300},
+    ).status_code == 200
+    results = [
+        client.get("/api/restaurants", headers=h, params={"q": "biryani"}).json()
+        for h in (guest, account)
+    ]
+    assert results[0] and results[0] == results[1]
+
+
 def test_eta_uses_coordinates_or_city_centre(client, shopper):
     for headers, expected in [
         (shopper(), 30),

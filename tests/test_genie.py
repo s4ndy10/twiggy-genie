@@ -41,6 +41,15 @@ def test_chat_checkout(client):
     )
 
 
+def test_guest_biryani_search_does_not_recommend_desserts(client):
+    owner = login(client)
+    reply = send(client, owner, "search Biryani")
+    assert reply["tool"] == "search_restaurants"
+    assert reply["result"] == {"restaurants": [], "total_matches": 0}
+    assert "selected city" in reply["message"]
+    assert "Biryani" in reply["message"]
+
+
 def test_pending_approval_survives_new_application(client):
     from fastapi.testclient import TestClient
     from main import create_app

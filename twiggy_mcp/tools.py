@@ -69,7 +69,10 @@ def register_tools(server: MCPServer, transport: httpx2.ASGITransport) -> None:
     ) -> SearchResults:
         """Find restaurants in the user's city, with up to three matching dishes each.
 
-        Use q for a dish or restaurant name. max_price is rupees per dish, max_eta
+        Use q for a dish or restaurant name. Known dish terms match dish names
+        only, even when no eligible dish is available in the user's city.
+        Use a restaurant's full name to search for that restaurant.
+        max_price is rupees per dish, max_eta
         is minutes, min_rating is the restaurant rating. Allergens are exclusions.
         Use dairy, peanut, tree_nut, egg, soy, gluten and shellfish as written.
         Do not expand an allergen into ingredients or omit an unknown exclusion.

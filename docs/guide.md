@@ -166,6 +166,12 @@ curl -H "Authorization: Bearer $TOKEN" \
 
 Search returns open restaurants in the user's city with matching dishes. Other filters: `q` (restaurant or dish name), `cuisine`, `min_rating` (restaurant), `max_spice`, repeated `allergens`, `open_only=false` and `sort_by=rating|price|eta`. Price and ETA limits are inclusive per dish. Menus show closed restaurants with `is_open=false`. Both endpoints enforce the profile's diet, allergens and budget. Unverifiable allergens return HTTP 422.
 
+Known dish terms in `q` match dish names only, not unrelated dishes at a
+similarly named restaurant. If that dish is unavailable in the selected city
+or excluded by the profile/budget, search returns no matches. Search a full
+restaurant name to browse that restaurant. Guest and registered users follow
+the same search rules; guests initially use Bengaluru, vegetarian and ₹500.
+
 ETA is preparation time plus `ceil(distance_km × 60 / 25)` minutes, using Haversine distance from the restaurant to the profile coordinates. If coordinates are missing, the fixed city centres in `twiggy/catalogue.py` are used.
 
 ## Cart
