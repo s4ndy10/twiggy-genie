@@ -14,14 +14,14 @@ order tracking.
 | Item | Value |
 | --- | --- |
 | Source | https://github.com/s4ndy10/twiggy-genie |
-| Web app | Pending public deployment |
-| API / evaluation token | `<backend-origin>/api/eval/token` |
-| MCP (Streamable HTTP) | `<backend-origin>/mcp` |
+| Web app | https://twiggy-genie-pi-navy.vercel.app |
+| API / evaluation token | `POST https://twiggy-genie-pi-navy.vercel.app/api/eval/token` |
+| MCP (Streamable HTTP) | https://twiggy-genie-pi-navy.vercel.app/mcp |
 | Architecture | [ARCHITECTURE.md](../ARCHITECTURE.md) |
-| Validation and evaluation evidence | [comparison.md](comparison.md) |
+| Validation and evaluation evidence | [README](../README.md#verification-and-evaluations) |
 
-Replace placeholders with verified HTTPS URLs before submitting. No public
-deployment or competition-form submission has been completed.
+The public deployment is verified. Competition-form submission has not
+been completed.
 
 ## Demo sequence
 
@@ -35,13 +35,14 @@ deployment or competition-form submission has been completed.
 
 ## Release status
 
-- [x] Core coverage comparison documented.
-- [x] 69 local tests pass; frontend and Docker builds pass.
+- [x] 72 local tests pass; frontend and Vercel builds pass.
 - [x] Release-container HTTP/MCP smoke test passes.
 - [x] Fresh 40-intent evaluation completed; misses disclosed.
-- [ ] Model reliability and remaining evaluation failures reviewed.
-- [ ] Public backend, PostgreSQL and frontend deployed.
-- [ ] Public URL, checkout, voice and external MCP verified.
-- [ ] Public-deployment evaluation artifact recorded.
-- [ ] Live links added to README and submission form.
+- [x] Public backend, PostgreSQL and frontend deployed.
+- [x] Public URL, checkout, chat history and external MCP verified.
+- [x] Public-deployment evaluation artifact recorded: 33/40, zero detected violations.
+- [x] Live links added to README.
+- [ ] Remaining seven evaluation misses resolved.
+- [ ] Voice tested with a real microphone on the live deployment.
+- [ ] Live links entered into the submission form.
 - [ ] Demo recording and final form submitted, if required by the competition.

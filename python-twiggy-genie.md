@@ -6,7 +6,7 @@ sessionId: session-261223-114546-byn6
 
 > Historical implementation brief. Statements about the initial repository
 > and proposed work describe the starting point, not current status.
-> See README.md and docs/comparison.md for the verified implementation.
+> See README.md for the verified implementation.
 
 ### Overview & Goals
 Build Twiggy as three small, independently testable slices—commerce, MCP, then Genie—so the implementation is useful for the competition and understandable as a learning project. This document is the coding-agent brief: implement only the agreed requirements, use the existing dataset, and prove each slice works before beginning the next.

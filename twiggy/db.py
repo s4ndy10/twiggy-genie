@@ -18,7 +18,12 @@ def get_engine() -> Engine:
     # Neon supplies a plain postgresql:// URL. Use Psycopg 3 explicitly.
     database = make_url(url).set(drivername="postgresql+psycopg")
     return create_engine(
-        database, pool_pre_ping=True, connect_args={"connect_timeout": 5}
+        database,
+        pool_pre_ping=True,
+        pool_size=3,
+        max_overflow=2,
+        pool_timeout=5,
+        connect_args={"connect_timeout": 10},
     )
 
 

@@ -5,8 +5,7 @@ import json
 import logging
 import os
 import re
-from collections import OrderedDict
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from typing import Annotated
 
 import httpx2
@@ -16,8 +15,11 @@ from fastapi.security import HTTPAuthorizationCredentials
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import text
+from starlette.concurrency import run_in_threadpool
 
-from twiggy.auth import bearer, token_digest
+from twiggy.auth import CurrentUser, Database, bearer, token_digest
+from twiggy.models import ChatState
 from twiggy_mcp.server import CommerceVerifier
 
 logger = logging.getLogger(__name__)
@@ -64,6 +66,7 @@ class Conversation:
     options: list[str] = field(default_factory=list)
     max_total: int | None = None
     servings: int = 1
+    transcript: list[dict] = field(default_factory=list)
 
 
 def command(message: str, chat: Conversation):
@@ -442,37 +445,87 @@ async def invoke(session, chat, name, args, emit, *, remember=True):
 
 def mount_genie(app: FastAPI):
     verifier = CommerceVerifier(app)
-    chats: OrderedDict[str, Conversation] = OrderedDict()
+
+    @app.get("/api/genie/history", tags=["Genie"])
+    def chat_history(
+        user: CurrentUser,
+        auth: Annotated[HTTPAuthorizationCredentials, Depends(bearer)],
+        db: Database,
+    ) -> list[dict]:
+        stored = db.get(ChatState, token_digest(auth.credentials))
+        return stored.state.get("transcript", []) if stored else []
 
     @app.post("/api/genie/chat", tags=["Genie"])
     async def chat_endpoint(
         body: Message,
         auth: Annotated[HTTPAuthorizationCredentials, Depends(bearer)],
         request: Request,
+        db: Database,
     ) -> Reply:
         token = auth.credentials
         if not await verifier.verify_token(token):
             raise HTTPException(401, "Invalid or expired token")
         key = token_digest(token)
-        if key not in chats and len(chats) >= 256:
-            oldest = next((k for k, c in chats.items() if not c.busy), None)
-            if oldest is None:
-                raise HTTPException(503, "Genie is busy")
-            del chats[oldest]
-        chat = chats.setdefault(key, Conversation())
-        chats.move_to_end(key)
-        if chat.busy:
-            raise HTTPException(409, "Wait for the previous reply")
-        chat.busy = True
+        # Transaction-scoped locks work with Neon's transaction pooler and
+        # release on commit, rollback or a lost worker connection. Never wait
+        # behind another turn while holding an HTTP request open.
+        def load():
+            lock_id = int.from_bytes(bytes.fromhex(key)[:8], signed=True)
+            db.execute(text("SET LOCAL idle_in_transaction_session_timeout = '100s'"))
+            if not db.scalar(
+                text("SELECT pg_try_advisory_xact_lock(:key)"), {"key": lock_id}
+            ):
+                raise HTTPException(409, "Wait for the previous reply")
+            return db.get(ChatState, key)
+
+        stored = await run_in_threadpool(load)
+        chat = Conversation(**stored.state) if stored else Conversation()
+
+        def save():
+            state = asdict(chat)
+            state["busy"] = False
+            if stored is None:
+                db.add(ChatState(token_hash=key, state=state))
+            else:
+                stored.state = state
+            db.commit()
+
+        async def durable_run(emit):
+            try:
+                async with asyncio.timeout(90):
+                    reply = await run(chat, token, body.message, emit)
+                # Store a bounded display transcript as well as model context.
+                # Confirmation IDs were removed by invoke(); never expose them.
+                result = reply.result or {}
+                entry = {
+                    "query": body.message,
+                    "message": reply.message,
+                    "tool": reply.tool,
+                    "orderId": result.get("order_id"),
+                    "approval": bool(chat.pending),
+                }
+                if reply.tool == "search_restaurants":
+                    entry["menus"] = result.get("restaurants", [])
+                elif reply.tool == "get_menu" and reply.result:
+                    entry["menus"] = [result]
+                for previous in chat.transcript:
+                    previous["approval"] = False
+                chat.transcript = chat.transcript[-19:] + [entry]
+                await run_in_threadpool(save)
+                return reply
+            except BaseException:
+                db.rollback()
+                raise
+
         if "text/event-stream" in request.headers.get("accept", ""):
             return StreamingResponse(
-                stream(chat, token, body.message),
+                stream(durable_run),
                 media_type="text/event-stream",
                 headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
             )
-        return await run(chat, token, body.message, lambda *_: None)
+        return await durable_run(lambda *_: None)
 
-    async def stream(chat, token, message):
+    async def stream(durable_run):
         events = asyncio.Queue()
 
         def emit(event, data):
@@ -480,7 +533,7 @@ def mount_genie(app: FastAPI):
 
         async def produce():
             try:
-                reply = await run(chat, token, message, emit)
+                reply = await durable_run(emit)
                 for line in reply.message.splitlines(keepends=True):
                     emit("text", line)
                 emit("done", reply.model_dump())

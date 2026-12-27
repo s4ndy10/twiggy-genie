@@ -41,6 +41,61 @@ def test_chat_checkout(client):
     )
 
 
+def test_pending_approval_survives_new_application(client):
+    from fastapi.testclient import TestClient
+    from main import create_app
+
+    owner = login(client)
+    send(client, owner, "add D0001")
+    send(client, owner, "preview")
+    fresh = create_app()
+    fresh.dependency_overrides.update(client.app.dependency_overrides)
+    with TestClient(fresh) as restarted:
+        history = restarted.get("/api/genie/history", headers=owner).json()
+        assert history[-1]["approval"] is True
+        assert "confirmation_id" not in str(history)
+        assert send(restarted, owner, "yes")["result"]["status"] == "PLACED"
+        assert not send(restarted, owner, "yes")["tool"]
+
+
+def test_chat_lock_across_database_connections(client):
+    from sqlalchemy import text
+    from twiggy.auth import token_digest
+    from twiggy.db import get_engine
+
+    owner, other = login(client), login(client)
+    key = token_digest(owner["Authorization"].removeprefix("Bearer "))
+    lock_id = int.from_bytes(bytes.fromhex(key)[:8], signed=True)
+    with get_engine().connect() as connection:
+        connection.execute(
+            text("SELECT pg_advisory_xact_lock(:key)"), {"key": lock_id}
+        )
+        rejected = client.post(
+            "/api/genie/chat", headers=owner, json={"message": "cart"}
+        )
+        assert rejected.status_code == 409
+        assert send(client, other, "cart")["tool"] == "view_cart"
+        connection.rollback()
+    assert send(client, owner, "cart")["tool"] == "view_cart"
+
+
+def test_chat_history_is_private_and_deleted_on_logout(client):
+    from twiggy.auth import token_digest
+    from twiggy.models import ChatState
+    from twiggy.db import get_session
+
+    owner, other = login(client), login(client)
+    send(client, owner, "cart")
+    assert client.get("/api/genie/history").status_code == 401
+    assert client.get("/api/genie/history", headers=other).json() == []
+    assert len(client.get("/api/genie/history", headers=owner).json()) == 1
+    client.post("/api/auth/logout", headers=owner)
+    assert client.get("/api/genie/history", headers=owner).status_code == 401
+    key = token_digest(owner["Authorization"].removeprefix("Bearer "))
+    for db in client.app.dependency_overrides[get_session]():
+        assert db.get(ChatState, key) is None
+
+
 def test_intervening_turn_discards_approval(client):
     headers = login(client)
     assert send(client, headers, "add D0002")["result"] is None

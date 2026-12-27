@@ -11,6 +11,15 @@ class Base(DeclarativeBase):
     pass
 
 
+class ChatState(Base):
+    __tablename__ = "chat_states"
+
+    token_hash: Mapped[str] = mapped_column(
+        ForeignKey("sessions.token_hash", ondelete="CASCADE"), primary_key=True
+    )
+    state: Mapped[dict] = mapped_column(JSONB)
+
+
 class User(Base):
     __tablename__ = "users"
     __table_args__ = (

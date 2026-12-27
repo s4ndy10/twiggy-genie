@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": ["sin1"],
+  "functions": {
+    "main.py": {
+      "maxDuration": 120,
+      "excludeFiles": "{tests/**,docs/**,.venv/**,frontend/node_modules/**,1797832421911-twiggy_genie_v1/**}"
+    }
+  }
+}

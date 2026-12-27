@@ -19,3 +19,9 @@ dependencies = [
 dev = [
     "pytest>=9.2.0",
 ]
+
+[tool.vercel]
+entrypoint = "main:app"
+
+[tool.vercel.scripts]
+build = "npm --prefix frontend ci && npm --prefix frontend run build"

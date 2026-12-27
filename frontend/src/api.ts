@@ -126,7 +126,15 @@ export async function chat(message: string, update: (turn: Turn) => void) {
     },
     body: JSON.stringify({ message }),
   });
-  if (!res.ok || !res.body) throw Error("Could not start chat. Please reload.");
+  if (!res.ok) {
+    const error = await res.json().catch(() => ({}));
+    throw Error(
+      typeof error.detail === "string"
+        ? error.detail
+        : "Could not start chat. Please reload.",
+    );
+  }
+  if (!res.body) throw Error("Could not start chat. Please reload.");
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
   let began = 0;

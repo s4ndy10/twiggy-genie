@@ -55,13 +55,15 @@ flowchart LR
 | Cart and lines | One cart per user, one restaurant, versioned on edits; `max_total` can tighten the profile ceiling |
 | Confirmation | User-bound digest, five-minute expiry, full preview snapshot, stage and consumption time |
 | Order and lines | Snapshot of item names, prices, quantities and destination; simulator derives progress from placement time |
-| Chat | Per bearer digest in one process, up to 256 sessions with six recent exchanges each; overlapping turns return 409 |
+| Chat | PostgreSQL per bearer digest; six recent model exchanges and 20 display exchanges; transaction-scoped advisory locks reject overlapping turns with 409 |
 
 Cart, profile and checkout writes lock the same user row. A successful checkout
 consumes the confirmation, inserts the order and clears the cart in one
 transaction. Editing then restoring an identical cart cannot reuse an earlier
-approval because the cart version changed. A restart loses chat context and
-pending chat approvals, but saved carts, users and orders survive.
+approval because the cart version changed. Chat context and pending approvals
+survive function restarts alongside carts, users and orders. Completed chat
+state commits before the final SSE event. Logout removes the session's chat
+state. Interrupted requests require checking the cart/orders before retrying.
 
 See [the developer guide](docs/guide.md) for payloads, ETA, filters, expiry,
 status timings and the cancellation cutoff.

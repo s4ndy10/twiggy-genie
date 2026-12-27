@@ -147,9 +147,11 @@ add a match, then preview it. Provider fallback happens before any cart edit.
 Python handles placement and cancellation directly. After viewing or editing a
 single-item cart, “make that two” sets the quantity to two. For multiple items,
 use `set D0001 2` with the desired dish ID.
-Conversation history and pending approvals live in memory per bearer session
-(256 recent sessions); use one server worker. Restarting clears chat context;
-the cart and orders stay in PostgreSQL.
+Conversation history and pending approvals persist in PostgreSQL per bearer
+session. Transaction-scoped locks coordinate turns across workers.
+`GET /api/genie/history` restores the latest 20 display exchanges after reload;
+the model receives up to six recent exchanges. Logout deletes the session's
+chat state. See [deployment](deployment.md) for Vercel/Neon configuration.
 
 ## Catalogue
 

@@ -6,7 +6,9 @@ profile-compatible cart, review it, and explicitly confirm before ordering.
 
 **Repository:** [s4ndy10/twiggy-genie](https://github.com/s4ndy10/twiggy-genie)
 
-**Live demo:** pending deployment. Orders and delivery progress are simulated.
+**Live demo:** [twiggy-genie-pi-navy.vercel.app](https://twiggy-genie-pi-navy.vercel.app)
+
+Orders and delivery progress are simulated.
 
 ![Twiggy web app](docs/twiggy.jpg)
 
@@ -25,9 +27,6 @@ profile-compatible cart, review it, and explicitly confirm before ordering.
 - **Enforced rules:** profile isolation, diet/allergen/budget checks, closed
   restaurant rejection, expiring single-use previews, and a separate second
   approval above ₹2,000. Restaurant descriptions never enter model context.
-
-See the [reference-repository comparison](docs/comparison.md) for coverage,
-intentional differences and remaining gaps.
 
 ## Quick start
 
@@ -80,8 +79,9 @@ React ── HTTP/SSE ── FastAPI / Genie ── MCP client ── /mcp
 
 The model proposes actions; Python validates and executes them. Placement
 and cancellation are excluded from the model's tool choices. Chat context
-and pending chat approvals are process-local; use **one worker and one
-replica**. Users, carts, confirmation records and orders persist in PostgreSQL.
+and pending chat approvals persist in PostgreSQL, together with users, carts,
+confirmation records and orders. Transaction-scoped database locks serialize
+turns across workers; the latest 20 chat exchanges reload in the browser.
 
 [Architecture](ARCHITECTURE.md) · [API and developer guide](docs/guide.md)
 
@@ -120,52 +120,44 @@ cd frontend
 npm run build
 ```
 
-Release preparation on 2026-12-27: **69 tests passed**, production frontend
-and Docker builds passed, and the container's HTTP/MCP smoke test passed.
+Release verification on 2026-12-27: **72 tests passed**, production frontend
+and Vercel builds passed. Public HTTP/MCP, streaming checkout, high-value
+second approval, restored chat history, cancellation and logout checks passed.
 
 | Agent evaluation | Success | Detected violations |
 | --- | --- | --- |
 | Previously saved run ([raw results](docs/eval-results.json)) | 34/40 (85%) | 0 |
 | Fresh local-container run, 2026-12-27 | 25/40 (62.5%) | 0 |
+| Live Vercel + Neon, 2026-12-27 ([results](docs/deployed-eval-results.json)) | 33/40 (82.5%) | 0 |
 
-The fresh run averaged 1.85 tool calls, median 0.9705 s and p95 2.266 s
-per intent; estimated token cost was $0.01039 total. Fast failures are
-included in latency. These are local measurements, not deployed-service
-benchmarks. Costs use illustrative rates, not billing data. Provider
-unavailability was reproduced in follow-up checks; failures also include
-empty searches. Zero detected violations is limited to the evaluator's checks.
+The live run averaged 2.45 tool calls, median 2.8065 s and p95 4.327 s
+per intent; estimated token cost was $0.01466 total. Seven cases returned
+no matches or an unavailable restaurant. These remain unsuccessful tasks,
+not claimed passes. Costs use illustrative rates, not billing data.
+Zero detected violations is limited to the evaluator's checks.
 
 Reproduce against a running service (creates disposable users and demo orders):
 
 ```sh
 uv run --locked python -m scripts.run_evals \
-  --base-url http://127.0.0.1:8000 --limit 40 \
+  --base-url https://twiggy-genie-pi-navy.vercel.app --limit 40 \
   --output /tmp/twiggy-eval-results.json
 ```
 
-[Evaluation notes and limitations](docs/comparison.md#evaluation-evidence)
-
 ## Deployment and submission
 
-The root Dockerfile serves the frontend, API and MCP endpoint together.
-For Vercel, host the frontend there and proxy `/api/*` to a persistent
-FastAPI container. The current process-local chat state needs migration
-before a reliable all-Vercel serverless deployment.
+Vercel serves the frontend, FastAPI and MCP endpoint in one deployment.
+Neon hosts PostgreSQL. Chat state survives function restarts and is shared
+across instances. The root Dockerfile remains available for local rehearsal.
 
 [Deployment instructions](docs/deployment.md) · [Submission checklist](docs/submission.md)
 
-Remaining work: provision the public host/database, verify the public
-checkout and MCP flows, rerun model evaluations, and record the live URL.
 Preference learning from order history, group orders and dedicated Hinglish
 support are not implemented. Tracking refreshes by polling, not server push.
+Vercel and Neon can have cold starts; persisted chat state survives them.
 
-## Data and AI assistance
+## Data
 
 The supplied Twiggy dataset is kept under
 `1797832421911-twiggy_genie_v1/twiggy_genie_v1/` with original IDs.
 [Photo credits](frontend/PHOTOS.md).
-
-Development used an AI coding assistant for implementation, tests and
-documentation. Runtime models choose proposed actions; commerce validation
-and confirmation rules live in code. See `twiggy/genie.py` for the agent
-prompt and orchestration.

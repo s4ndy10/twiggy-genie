@@ -35,7 +35,15 @@ class CommerceVerifier:
 
 
 def mount_mcp(app: FastAPI) -> None:
-    origin = os.getenv("PUBLIC_API_URL", "http://127.0.0.1:8000").rstrip("/")
+    deployment_hosts = [
+        host for name in ("VERCEL_URL", "VERCEL_PROJECT_PRODUCTION_URL")
+        if (host := os.getenv(name))
+    ]
+    origin = (
+        os.getenv("PUBLIC_API_URL")
+        or (f"https://{deployment_hosts[-1]}" if deployment_hosts else None)
+        or "http://127.0.0.1:8000"
+    ).rstrip("/")
     verifier = CommerceVerifier(app)
     server = MCPServer(
         "Twiggy",
@@ -49,12 +57,14 @@ def mount_mcp(app: FastAPI) -> None:
             "127.0.0.1:*",
             "[::1]:*",
             httpx2.URL(origin).host,
+            *deployment_hosts,
         ],
         allowed_origins=[
             "http://localhost:*",
             "http://127.0.0.1:*",
             "http://[::1]:*",
             origin,
+            *(f"https://{host}" for host in deployment_hosts),
         ],
     )
     transport = server.streamable_http_app(

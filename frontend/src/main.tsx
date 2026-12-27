@@ -224,7 +224,9 @@ function App() {
   useEffect(() => {
     if (!needsSession) return;
     start()
-      .then((p) => {
+      .then(async (p) => {
+        const saved = await api<Turn[]>("genie/history");
+        setTurns(saved);
         setProfile(p);
         if (location.pathname !== "/" && (!p.diet || !p.city)) {
           history.replaceState(null, "", "/profile");
