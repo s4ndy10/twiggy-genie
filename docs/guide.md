@@ -85,7 +85,7 @@ guest session via `/api/eval/token` and keeps the bearer token in
 the tab's session storage. In **Profile**, change dietary preferences, delivery
 details and budget, or sign in to a separate account. The theme toggle saves
 your light/dark preference in the browser. Navigation uses `/genie`, `/menu`,
-`/orders` and `/profile`; static hosting needs a fallback to `index.html`.
+`/orders`, `/profile` and `/group`; static hosting needs a fallback to `index.html`.
 
 Try **Masala dosa → Add → Review order → Yes, confirm order**. Use **Menu**
 to browse without a model key and **Orders** to track or cancel an order.
@@ -112,8 +112,41 @@ High-value orders still require another approval.
 
 The browser sends the clip to authenticated `POST /api/genie/transcribe`
 (WebM, MP4, Ogg or WAV, maximum 4 MB). FastAPI forwards audio to Groq Whisper
-for English transcription without saving it to disk. The transcript goes
+for automatic English/Hindi transcription without saving it to disk. The transcript goes
 through the same chat endpoint as typed messages. Cancel a recording with ×.
+
+**Listen** under any completed reply uses browser speech synthesis. English
+replies request an English voice; Hinglish/Hindi replies request a Hindi voice,
+with browser fallback when that voice is unavailable. Recording stops playback.
+The reply-language selector can choose English, Hinglish or automatic detection.
+
+Try `masala dosa dikhao` → `pehla wala add karo` → `preview dikhao` → `haan`.
+Only a separate exact approval after a preview can place an order. Hindi `हाँ`
+and `हां` also work; `nahi` declines. Free-form Hinglish uses the model.
+
+### Shared groups and contextual picks
+
+`GET /api/suggestions` returns India-local-time picks from the eligible catalogue.
+It does not modify the cart. If the preferred cuisine has no eligible dishes,
+the response explicitly explains its fallback.
+
+Groups use their own basket until host handoff:
+
+| Route | Purpose |
+| --- | --- |
+| `GET /api/groups` | List your memberships |
+| `POST /api/groups` | Create with `title`, `name`, `restaurant_id`, `budget`; returns an invite once |
+| `POST /api/groups/join` | Join with `invite` and display `name` |
+| `GET /api/groups/{id}` | Member-only basket, captured rules and eligible menu |
+| `PUT /api/groups/{id}/items` | Set your `dish_id` quantity (0 removes), with current `version` |
+| `POST /api/groups/{id}/checkout` | Host-only handoff with current `version`; requires an empty host cart |
+
+Invite links use `/group#join=...` so the secret is not in the server request
+URL. Only a digest is stored. Invitations expire in 24 hours, with up to 20
+members. Group changes poll every four seconds. A stale edit returns 409;
+refresh rather than replaying it automatically. A group handed to the host
+cannot accept further joins or contributions. Normal checkout and second-stage
+approval remain required. All captured group restrictions survive handoff.
 
 ## Genie chat API
 

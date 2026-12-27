@@ -50,6 +50,46 @@ def test_guest_biryani_search_does_not_recommend_desserts(client):
     assert "Biryani" in reply["message"]
 
 
+def test_hinglish_search_followup_and_explicit_approval(client):
+    owner = login(client)
+    reply = send(client, owner, "masala dosa dikhao")
+    assert reply["language"] == "hi"
+    assert reply["result"]["restaurants"]
+    assert send(client, owner, "pehla wala add karo")["tool"] == "add_to_cart"
+    preview = send(client, owner, "preview dikhao")
+    assert "haan" in preview["message"]
+    assert "confirmation_id" not in str(preview["result"])
+    assert client.get("/api/orders", headers=owner).json() == []
+    placed = send(client, owner, "हाँ")
+    assert placed["result"]["status"] == "PLACED" and placed["language"] == "hi"
+    assert not send(client, owner, "haan")["tool"]
+
+
+def test_hinglish_no_is_not_confirmation(client):
+    owner = login(client)
+    send(client, owner, "add D0001")
+    send(client, owner, "preview")
+    send(client, owner, "nahi")
+    assert not send(client, owner, "haan")["tool"]
+    assert client.get("/api/orders", headers=owner).json() == []
+
+
+def test_hinglish_budget_is_retained_for_later_cart_edits(client, monkeypatch):
+    from twiggy import genie
+
+    async def choose(*args):
+        return "search_restaurants", {"q": "dosa"}
+
+    monkeypatch.setattr(genie, "choose_action", choose)
+    owner = login(client)
+    reply = send(client, owner, "mujhe dosa 300 ke andar chahiye")
+    assert reply["result"]["restaurants"]
+    cart = send(client, owner, "pehla wala add karo")["result"]
+    assert cart["budget"] == 300 and cart["total"] <= 300
+    send(client, owner, "make it two")
+    assert client.get("/api/cart", headers=owner).json()["total"] <= 300
+
+
 def test_pending_approval_survives_new_application(client):
     from fastapi.testclient import TestClient
     from main import create_app

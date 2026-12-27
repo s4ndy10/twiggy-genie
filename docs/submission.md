@@ -35,13 +35,16 @@ been completed.
 
 ## Release status
 
-- [x] 79 local tests pass; frontend and Vercel builds pass.
+- [x] 94 local tests pass; frontend and Vercel builds pass.
 - [x] Release-container HTTP/MCP smoke test passes.
 - [x] Fresh 40-intent evaluation completed; misses disclosed.
 - [x] Public backend, PostgreSQL and frontend deployed.
 - [x] Public URL, checkout, chat history and external MCP verified.
 - [x] Public-deployment evaluation artifact recorded: 33/40, zero detected violations.
 - [x] Live links added to README.
+- [x] Public repository verified and existing history scanned with Gitleaks (no leaks detected).
+- [x] Fresh isolated browser context verified guest access and dish search.
+- [x] Speech playback, Hinglish, group baskets and time-of-day suggestions implemented.
 - [ ] Remaining seven evaluation misses resolved.
 - [ ] Voice tested with a real microphone on the live deployment.
 - [ ] Live links entered into the submission form.

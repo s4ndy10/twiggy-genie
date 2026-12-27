@@ -12,9 +12,11 @@ from twiggy.cart import router as cart_router
 from twiggy.catalogue import router as catalogue_router
 from twiggy.db import get_engine
 from twiggy.genie import mount_genie
+from twiggy.groups import router as groups_router
 from twiggy.orders import router as orders_router
 from twiggy.profiles import router as profile_router
 from twiggy.voice import router as voice_router
+from twiggy.suggestions import router as suggestions_router
 from twiggy_mcp.server import mount_mcp
 
 
@@ -48,6 +50,8 @@ def create_app() -> FastAPI:
     app.include_router(cart_router)
     app.include_router(orders_router)
     app.include_router(voice_router)
+    app.include_router(groups_router)
+    app.include_router(suggestions_router)
     mount_mcp(app)
     mount_genie(app)
     dist = Path(__file__).parent / "frontend" / "dist"
@@ -56,7 +60,7 @@ def create_app() -> FastAPI:
         def web_app():
             return FileResponse(dist / "index.html")
 
-        for path in ("/", "/genie", "/menu", "/orders", "/profile"):
+        for path in ("/", "/genie", "/menu", "/orders", "/profile", "/group"):
             app.get(path, include_in_schema=False)(web_app)
         app.mount("/", StaticFiles(directory=dist), name="static")
     return app

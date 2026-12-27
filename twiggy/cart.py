@@ -76,6 +76,11 @@ def cart_issue(user: User, cart: Cart, total: int, budget: int) -> str | None:
             return "Dish conflicts with your diet"
         if set(user.allergens).intersection(dish.allergens):
             return "Dish contains an allergen"
+        for rules in cart.group_rules or []:
+            if not diet_allows(rules["diet"], dish):
+                return "Dish conflicts with a group member's diet"
+            if set(rules["allergens"]).intersection(dish.allergens):
+                return "Dish contains a group member's allergen"
     if total > budget:
         return f"Cart total ₹{total} exceeds your ₹{budget} budget"
     return None
@@ -117,6 +122,7 @@ def save_cart(
 ) -> CartView:
     if not cart.items:
         cart.max_total = None
+        cart.group_rules = None
     elif edit and edit.max_total is not None:
         cart.max_total = min(cart.max_total or edit.max_total, edit.max_total)
     cart.version += 1

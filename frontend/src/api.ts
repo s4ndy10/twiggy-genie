@@ -48,6 +48,7 @@ export type Menu = {
   }[];
 };
 export type Turn = {
+  language?: "en" | "hi";
   query: string;
   message: string;
   tool?: string;
@@ -116,7 +117,11 @@ export async function start() {
   return api<Profile>("profile");
 }
 
-export async function chat(message: string, update: (turn: Turn) => void) {
+export async function chat(
+  message: string,
+  update: (turn: Turn) => void,
+  language?: "en" | "hi",
+) {
   const res = await fetch("/api/genie/chat", {
     method: "POST",
     headers: {
@@ -124,7 +129,7 @@ export async function chat(message: string, update: (turn: Turn) => void) {
       Authorization: "Bearer " + token,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ message }),
+    body: JSON.stringify({ message, language }),
   });
   if (!res.ok) {
     const error = await res.json().catch(() => ({}));
@@ -170,6 +175,7 @@ export async function chat(message: string, update: (turn: Turn) => void) {
       }
       if (kind === "text") turn.message += data;
       if (kind === "done") {
+        turn.language = data.language;
         turn.orderId = data.result?.order_id;
         if (data.result && data.tool === "search_restaurants")
           turn.menus = data.result.restaurants;

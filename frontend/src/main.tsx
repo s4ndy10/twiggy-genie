@@ -27,6 +27,7 @@ import {
   ArrowLeft,
   Flame,
   ArrowDown,
+  Users,
 } from "lucide-react";
 import "@fontsource-variable/dm-sans";
 import "@fontsource-variable/outfit";
@@ -45,11 +46,15 @@ import { MenuPage, Restaurant } from "./Menu";
 import { OrdersPage, Tracker, active } from "./Orders";
 import { Home } from "./Home";
 import { Voice } from "./Voice";
+import { ReadAloud } from "./ReadAloud";
+import { Suggestions } from "./Suggestions";
+import { GroupPage } from "./Group";
 
 const pages = [
   ["Genie", MessageCircle],
   ["Menu", Utensils],
   ["Orders", ReceiptText],
+  ["Group", Users],
   ["Profile", UserRound],
 ] as const;
 const route = () =>
@@ -162,6 +167,7 @@ function Welcome({
           </button>
         ))}
       </div>
+      <Suggestions enabled={!locked} choose={send} />
     </div>
   );
 }
@@ -178,6 +184,7 @@ function App() {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [recording, setRecording] = useState(false);
+  const [language, setLanguage] = useState<"auto" | "en" | "hi">("auto");
   const [error, setError] = useState("");
   const [drawer, setDrawer] = useState(false);
   const [tracking, setTracking] = useState(true);
@@ -289,7 +296,7 @@ function App() {
         setTurns((t) => [...t.slice(0, -1), { ...turn, query: label }]);
         if (turn.tool === "place_order" && turn.orderId) setTracking(true);
         if (stay && turn.ok === false && turn.message) setError(turn.message);
-      });
+      }, language === "auto" ? undefined : language);
       await refresh();
     } catch (e) {
       setError((e as Error).message);
@@ -510,6 +517,12 @@ function App() {
               {page === "Orders" && (
                 <OrdersPage orders={orders} {...orderActions} />
               )}
+              {page === "Group" && profile && (
+                <GroupPage profile={profile} checkout={() => {
+                  navigate("Genie");
+                  send("preview", "Review group order");
+                }} />
+              )}
               {page === "Genie" && (
                 <>
                   <div
@@ -596,11 +609,22 @@ function App() {
                               View orders <ArrowRight />
                             </button>
                           )}
+                          <ReadAloud text={turn.message} language={turn.language}
+                            disabled={busy || recording} />
                         </article>
                       ))
                     )}
                   </div>
                   <div className="bottom">
+                    <label className="language-choice">
+                      Replies
+                      <select aria-label="Reply language" value={language}
+                        onChange={(e) => setLanguage(e.target.value as typeof language)}>
+                        <option value="auto">Auto · English / Hinglish</option>
+                        <option value="en">English</option>
+                        <option value="hi">Hinglish</option>
+                      </select>
+                    </label>
                     {jump && turns.length > 0 && (
                       <button
                         className="round jump"

@@ -23,7 +23,9 @@ Orders and delivery progress are simulated.
   activity, live cart, explicit checkout approval and Gemini → Groq fallback.
 - **Web app:** responsive Home, Genie, Menu, Orders and Profile pages,
   light/dark themes, five-second active-order refresh and voice input via
-  Groq Whisper.
+  Groq Whisper with browser speech playback.
+- **Bonuses:** English/Hindi/Hinglish input, shared-link group baskets with
+  host-only checkout, and profile-filtered suggestions based on India local time.
 - **Enforced rules:** profile isolation, diet/allergen/budget checks, closed
   restaurant rejection, expiring single-use previews, and a separate second
   approval above ₹2,000. Restaurant descriptions never enter model context.
@@ -65,7 +67,48 @@ chat. Voice requires Groq. Menu browsing and explicit commands such as
    available only while `PLACED` or `ACCEPTED`.
 
 For voice, use the microphone on localhost or HTTPS, then **Stop & send**.
-An approval must still be a separate turn after the preview.
+Use **Listen** under a reply for speech output (browser voices required).
+An approval must still be a separate turn after the preview. Try
+`masala dosa dikhao`, `pehla wala add karo`, `preview dikhao`, then `haan`.
+
+### Test access
+
+No shared login or password is required. Opening Genie, Menu or Group creates
+an isolated guest profile: Bengaluru, vegetarian, ₹500 budget, no exclusions.
+Change these in **Profile**. To test registered accounts, use **Profile → Log
+in → Create an account**, then sign in with your own test email/password.
+Passwords must be 8–128 characters. The evaluation-token endpoint below also
+creates an isolated test user.
+
+### Group-order demo
+
+1. Set the host's Profile budget high enough for the whole group, e.g. ₹3,000.
+2. Open **Group**, enter your name, choose a restaurant and create a group.
+3. Copy the invitation link and open it in a separate browser/incognito window.
+4. Each friend joins with a name and adds items. Everyone's captured diet and
+   allergen exclusions apply to the shared meal.
+5. The host selects **Move to my cart & review**, then confirms in Genie.
+   The host's personal cart must be empty. Orders above ₹2,000 need a second
+   approval. Invitations expire after 24 hours.
+
+The welcome screen's breakfast/lunch/snack/dinner picks use India local time,
+actual catalogue availability and the current profile. No weather data is used.
+
+## Feature status
+
+| Feature | Status |
+| --- | --- |
+| Authentication, profile isolation, catalogue, carts and orders | Implemented |
+| Eight authenticated MCP tools and explicit checkout confirmation | Implemented |
+| Streaming chat, tool trace and persisted conversation state | Implemented |
+| Dietary/allergen/budget checks and high-value second approval | Implemented |
+| Evaluation runner and measured results | Implemented; remaining misses reported below |
+| Speech input/output | Groq transcription + browser speech synthesis |
+| Hinglish | Model understanding plus deterministic follow-ups/approval commands and localized summaries |
+| Shared-link group orders | Implemented; host checkout, shared constraints, versioned contributions |
+| Time-of-day suggestions | Implemented; profile-filtered, no weather integration |
+| Tracking updates | Polling |
+| Learned preferences from past orders | Not implemented |
 
 ## Architecture
 
@@ -120,7 +163,7 @@ cd frontend
 npm run build
 ```
 
-Release verification on 2026-12-27: **79 tests passed**, production frontend
+Release verification on 2026-12-27: **94 tests passed**, production frontend
 and Vercel builds passed. Public HTTP/MCP, streaming checkout, high-value
 second approval, restored chat history, cancellation and logout checks passed.
 
@@ -158,8 +201,8 @@ across instances. The root Dockerfile remains available for local rehearsal.
 
 [Deployment instructions](docs/deployment.md) · [Submission checklist](docs/submission.md)
 
-Preference learning from order history, group orders and dedicated Hinglish
-support are not implemented. Tracking refreshes by polling, not server push.
+Preference learning from order history is not implemented. Tracking refreshes
+by polling, not server push. Group updates also use polling.
 Vercel and Neon can have cold starts; persisted chat state survives them.
 
 ## Data

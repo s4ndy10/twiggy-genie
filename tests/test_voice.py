@@ -30,6 +30,7 @@ def test_transcription_never_places_order_or_accepts_silence(client, monkeypatch
         assert result.json()["result"]
 
     async def whisper(self, url, *, headers, files, data):
+        assert "language" not in data  # Detect Hindi/English rather than forcing English.
         silent = files["file"][1] == b"silence"
         return httpx2.Response(
             200,

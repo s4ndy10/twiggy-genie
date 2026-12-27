@@ -108,6 +108,7 @@ class Cart(Base):
     )
     version: Mapped[int] = mapped_column(default=0)
     max_total: Mapped[int | None]
+    group_rules: Mapped[list[dict] | None] = mapped_column(JSONB)
     items: Mapped[list[CartItem]] = relationship(
         cascade="all, delete-orphan", order_by="CartItem.dish_id", lazy="selectin"
     )
@@ -162,3 +163,47 @@ class OrderItem(Base):
     name: Mapped[str]
     price: Mapped[int]
     quantity: Mapped[int]
+
+
+class Group(Base):
+    __tablename__ = "order_groups"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    restaurant_id: Mapped[str] = mapped_column(ForeignKey("restaurants.id"))
+    invite_hash: Mapped[str] = mapped_column(unique=True)
+    title: Mapped[str]
+    budget: Mapped[int]
+    version: Mapped[int] = mapped_column(default=0)
+    status: Mapped[str] = mapped_column(default="OPEN")
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    members: Mapped[list[GroupMember]] = relationship(
+        cascade="all, delete-orphan", lazy="selectin"
+    )
+    items: Mapped[list[GroupItem]] = relationship(
+        cascade="all, delete-orphan", lazy="selectin"
+    )
+
+
+class GroupMember(Base):
+    __tablename__ = "group_members"
+
+    group_id: Mapped[str] = mapped_column(
+        ForeignKey("order_groups.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    name: Mapped[str]
+    rules: Mapped[dict] = mapped_column(JSONB)
+
+
+class GroupItem(Base):
+    __tablename__ = "group_items"
+    __table_args__ = (CheckConstraint("quantity BETWEEN 1 AND 99", name="group_quantity"),)
+
+    group_id: Mapped[str] = mapped_column(
+        ForeignKey("order_groups.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    dish_id: Mapped[str] = mapped_column(ForeignKey("dishes.id"), primary_key=True)
+    quantity: Mapped[int]
+    dish: Mapped[Dish] = relationship(lazy="joined")

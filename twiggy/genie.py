@@ -6,7 +6,7 @@ import logging
 import os
 import re
 from dataclasses import asdict, dataclass, field
-from typing import Annotated
+from typing import Annotated, Literal
 
 import httpx2
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -20,6 +20,7 @@ from starlette.concurrency import run_in_threadpool
 
 from twiggy.auth import CurrentUser, Database, bearer, token_digest
 from twiggy.models import ChatState
+from twiggy.language import is_hinglish, localize_reply, normalize_command
 from twiggy_mcp.server import CommerceVerifier
 
 logger = logging.getLogger(__name__)
@@ -44,17 +45,25 @@ they like. For a specific dish use q (singular name, no quantities). For broad
 requests search by filters, leaving q empty. Use catalogue cuisines exactly:
 North Indian, South Indian, Chinese, Desserts, Biryani, Healthy, Seafood, Street Food.
 Don't invent a price, cuisine or ETA to fill in an unspecified constraint."""
+PROMPT += """
+Understand English, Hindi and Hinglish (mixed Hindi/English, including Romanized
+Hindi). For example "mujhe kuch teekha 300 ke andar chahiye" means spicy food
+under 300 rupees; "bina moongfali" excludes peanut. Preserve every constraint.
+Use the user's language for clarifying questions. Do not treat "haan" embedded
+inside a longer request as checkout consent; approval is handled by code."""
 
 
 class Message(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     message: str = Field(min_length=1, max_length=1500)
+    language: Literal["en", "hi"] | None = None
 
 
 class Reply(BaseModel):
     message: str
     tool: str | None = None
     result: dict | None = None
+    language: Literal["en", "hi"] = "en"
 
 
 @dataclass
@@ -67,6 +76,7 @@ class Conversation:
     max_total: int | None = None
     servings: int = 1
     transcript: list[dict] = field(default_factory=list)
+    language: str = "en"
 
 
 def command(message: str, chat: Conversation):
@@ -310,6 +320,7 @@ def describe(name, data):
 
 
 async def turn(session, chat, message, emit):
+    message = normalize_command(message)
     pending, chat.pending = chat.pending, None
     if message.lower() == "yes":
         if not pending:
@@ -344,6 +355,9 @@ async def turn(session, chat, message, emit):
         r"\b(?:under|below|budget(?: of)?|up to|max(?:imum)?)\s*(?:₹|rs\.?)?\s*([\d,]+)(?![\d,]|\s*(?:min|hour))",
         message,
         re.IGNORECASE,
+    ) or re.search(
+        r"([\d,]+)\s*(?:(?:rupaye|rupees|rs)\s*)?(?:ke andar|se kam|se neeche|ke neeche|तक|से कम)\b",
+        message, re.IGNORECASE,
     )
     if (
         ceiling
@@ -488,6 +502,7 @@ def mount_genie(app: FastAPI):
 
         stored = await run_in_threadpool(load)
         chat = Conversation(**stored.state) if stored else Conversation()
+        chat.language = body.language or ("hi" if is_hinglish(body.message) else chat.language)
 
         def save():
             state = asdict(chat)
@@ -502,6 +517,9 @@ def mount_genie(app: FastAPI):
             try:
                 async with asyncio.timeout(90):
                     reply = await run(chat, token, body.message, emit)
+                reply.language = chat.language
+                if chat.language == "hi":
+                    reply = localize_reply(reply)
                 # Store a bounded display transcript as well as model context.
                 # Confirmation IDs were removed by invoke(); never expose them.
                 result = reply.result or {}
@@ -511,6 +529,7 @@ def mount_genie(app: FastAPI):
                     "tool": reply.tool,
                     "orderId": result.get("order_id"),
                     "approval": bool(chat.pending),
+                    "language": reply.language,
                 }
                 if reply.tool == "search_restaurants":
                     entry["menus"] = result.get("restaurants", [])

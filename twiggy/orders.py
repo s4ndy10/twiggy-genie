@@ -131,6 +131,7 @@ def place_order(
     db.add(order)
     cart.items.clear()
     cart.max_total = None
+    cart.group_rules = None
     cart.version += 1
     db.flush()
     result = PlacedOrder(**summary.model_dump(), order_id=order.id, placed_at=now)

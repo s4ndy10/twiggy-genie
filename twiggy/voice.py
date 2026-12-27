@@ -39,7 +39,7 @@ async def transcribe(request: Request, user: CurrentUser) -> dict[str, str]:
                 files={"file": (f"voice.{FORMATS[mime]}", bytes(clip), mime)},
                 data={
                     "model": "whisper-large-v3-turbo",
-                    "language": "en",
+                    "prompt": "Food ordering in English, Hindi or Hinglish. Preserve dish names and amounts.",
                     "response_format": "verbose_json",
                 },
             )

@@ -31,6 +31,7 @@ export function Voice({ disabled, active, submit, error, approval }: Props) {
   );
 
   async function listen() {
+    window.speechSynthesis?.cancel();
     if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
       error(
         "Voice needs a microphone and a supported browser on HTTPS or localhost.",
